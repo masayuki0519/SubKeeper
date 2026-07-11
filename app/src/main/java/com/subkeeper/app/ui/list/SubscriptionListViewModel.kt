@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.subkeeper.app.data.model.RenewalFrequency
 import com.subkeeper.app.data.model.Subscription
+import com.subkeeper.app.data.model.SubscriptionCategory
 import com.subkeeper.app.data.repository.SubscriptionRepository
 import com.subkeeper.app.domain.date.RenewalDateCalculator
 import com.subkeeper.app.domain.money.AmountConverter
@@ -26,13 +27,15 @@ class SubscriptionListViewModel @Inject constructor(
 
     private val searchQuery = MutableStateFlow("")
     private val frequencyFilter = MutableStateFlow<RenewalFrequency?>(null)
+    private val categoryFilter = MutableStateFlow<SubscriptionCategory?>(null)
 
     val uiState: StateFlow<SubscriptionListUiState> = combine(
         repository.observeAll(),
         searchQuery,
         frequencyFilter,
-    ) { subscriptions, query, filter ->
-        buildUiState(subscriptions, query, filter)
+        categoryFilter,
+    ) { subscriptions, query, freqFilter, catFilter ->
+        buildUiState(subscriptions, query, freqFilter, catFilter)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -54,10 +57,15 @@ class SubscriptionListViewModel @Inject constructor(
         frequencyFilter.value = filter
     }
 
+    fun onCategoryFilterChange(filter: SubscriptionCategory?) {
+        categoryFilter.value = filter
+    }
+
     private fun buildUiState(
         subscriptions: List<Subscription>,
         query: String,
-        filter: RenewalFrequency?,
+        freqFilter: RenewalFrequency?,
+        catFilter: SubscriptionCategory?,
     ): SubscriptionListUiState {
         val today = LocalDate.now()
         val allItems = subscriptions.map { it.toListItem(today) }
@@ -65,8 +73,9 @@ class SubscriptionListViewModel @Inject constructor(
         val filteredItems = allItems.filter { item ->
             val matchesQuery = query.isBlank() ||
                 item.subscription.serviceName.contains(query, ignoreCase = true)
-            val matchesFilter = filter == null || item.subscription.frequency == filter
-            matchesQuery && matchesFilter
+            val matchesFrequency = freqFilter == null || item.subscription.frequency == freqFilter
+            val matchesCategory = catFilter == null || item.subscription.category == catFilter
+            matchesQuery && matchesFrequency && matchesCategory
         }
 
         val thisMonthItems = allItems.filter { item ->
@@ -86,7 +95,8 @@ class SubscriptionListViewModel @Inject constructor(
             thisMonthItems = thisMonthItems,
             summary = summary,
             searchQuery = query,
-            frequencyFilter = filter,
+            frequencyFilter = freqFilter,
+            categoryFilter = catFilter,
             hasAnySubscription = subscriptions.isNotEmpty(),
         )
     }

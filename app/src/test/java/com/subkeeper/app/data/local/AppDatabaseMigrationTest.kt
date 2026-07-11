@@ -49,4 +49,41 @@ class AppDatabaseMigrationTest {
             assertTrue(it.isNull(it.getColumnIndexOrThrow("websiteUrl")))
         }
     }
+
+    @Test
+    fun `v2からv3へのMigrationはテーブルを再作成しCLOUDカテゴリを含む既存データを破棄する`() {
+        helper.createDatabase(databaseName, 2).apply {
+            execSQL(
+                """
+                INSERT INTO subscriptions (id, serviceName, price, nextRenewalDate, frequency, memo, serviceId, websiteUrl, category)
+                VALUES (1, 'iCloud+', 200, 19000, 'MONTHLY', '', NULL, NULL, 'CLOUD')
+                """.trimIndent(),
+            )
+            close()
+        }
+
+        val migratedDb = helper.runMigrationsAndValidate(databaseName, 3, true, AppDatabase.MIGRATION_2_3)
+
+        // v2時点のデータ（CLOUDカテゴリを含む）はcontractStartDateを補完できないため、
+        // テーブルごと再作成して破棄する（詳細はdocs/DECISIONS.md）。
+        val countCursor = migratedDb.query("SELECT COUNT(*) FROM subscriptions")
+        countCursor.use {
+            it.moveToFirst()
+            assertEquals(0, it.getInt(0))
+        }
+
+        // 新スキーマの列が正しく作成されていること（挿入して確認）
+        migratedDb.execSQL(
+            """
+            INSERT INTO subscriptions
+                (id, serviceName, price, contractStartDate, nextRenewalDate, frequency, memo, category, reminderOffsets)
+            VALUES (1, 'Netflix', 1500, 19000, 19031, 'MONTHLY', '', 'OTHER', 'ONE_DAY_BEFORE')
+            """.trimIndent(),
+        )
+        val cursor = migratedDb.query("SELECT * FROM subscriptions WHERE id = 1")
+        cursor.use {
+            assertTrue(it.moveToFirst())
+            assertEquals("OTHER", it.getString(it.getColumnIndexOrThrow("category")))
+        }
+    }
 }

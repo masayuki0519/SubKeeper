@@ -2,40 +2,60 @@ package com.subkeeper.app.domain.date
 
 import com.subkeeper.app.data.model.RenewalFrequency
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 
 /**
  * サブスクリプションの更新日計算を担う純粋ロジック。
  * Android/UI に依存しないため、通常の JUnit だけでテストできる。
  *
- * 月末補正は [LocalDate.plusMonths] の仕様（存在しない日付はその月の最終日に自動調整される）
- * にそのまま従う。例：1/31 + 1か月 -> 2/28（or 2/29）、11/30 + 3か月 -> 2/28（or 2/29）。
+ * 更新日は毎回「契約開始日」を基準に、そのサイクル数分だけ独立して計算する
+ * （直前の計算結果を基準に [LocalDate.plusMonths] を繰り返し適用しない）。
+ * これは、月末補正が一度発生した日付を基準に計算を続けると、以後の周期が
+ * 本来の日付（例：30日）に戻らず、不必要に小さい日（28日など）に
+ * 固定されてしまう問題を避けるため。
+ *
+ * 契約開始日がその月の最終日である場合（例：1/31, 4/30, 11/30）は「月末契約」とみなし、
+ * 以後のすべての周期でも対象月の最終日を採用する。そうでない場合は契約開始日の
+ * 日付（例：30日）を維持し、日数が足りない月だけその月の最終日に補正する。
  */
 object RenewalDateCalculator {
 
     /**
-     * 現在の更新日を基準に、次の1回分の更新日を計算する。
+     * 契約開始日から [cycle] 回分（0 = 契約開始日そのもの）経過した時点の更新日を計算する。
      */
-    fun nextRenewalDate(currentRenewalDate: LocalDate, frequency: RenewalFrequency): LocalDate =
-        currentRenewalDate.plusMonths(frequency.months.toLong())
+    fun renewalDateForCycle(contractStartDate: LocalDate, frequency: RenewalFrequency, cycle: Int): LocalDate {
+        require(cycle >= 0) { "cycle must not be negative" }
+
+        val isEndOfMonthContract = contractStartDate.dayOfMonth == contractStartDate.lengthOfMonth()
+        val targetMonth = YearMonth.from(contractStartDate).plusMonths(cycle.toLong() * frequency.months)
+        val day = if (isEndOfMonthContract) {
+            targetMonth.lengthOfMonth()
+        } else {
+            minOf(contractStartDate.dayOfMonth, targetMonth.lengthOfMonth())
+        }
+        return targetMonth.atDay(day)
+    }
 
     /**
-     * 基準となる更新日が過去の場合でも、[today] 以降で最初に迎える更新日を返す。
-     * 端末の日付変更や、長期間アプリを起動しなかった場合の再計算に使う。
+     * 契約開始日と更新頻度から、[today] 以降（当日含む）で最初に迎える更新日を計算する。
+     * 契約開始日が未来の場合はそのまま契約開始日を返す。
      */
-    fun upcomingRenewalDate(
-        anchorRenewalDate: LocalDate,
+    fun nextRenewalDate(
+        contractStartDate: LocalDate,
         frequency: RenewalFrequency,
         today: LocalDate = LocalDate.now(),
     ): LocalDate {
-        if (!anchorRenewalDate.isBefore(today)) return anchorRenewalDate
+        var candidate = renewalDateForCycle(contractStartDate, frequency, 0)
+        if (!candidate.isBefore(today)) return candidate
 
-        val monthsElapsed = ChronoUnit.MONTHS.between(anchorRenewalDate, today)
-        val cycles = (monthsElapsed / frequency.months).coerceAtLeast(0)
-        var candidate = anchorRenewalDate.plusMonths(cycles * frequency.months.toLong())
+        val monthsElapsed = ChronoUnit.MONTHS.between(contractStartDate, today)
+        var cycle = (monthsElapsed / frequency.months).toInt().coerceAtLeast(0)
+        candidate = renewalDateForCycle(contractStartDate, frequency, cycle)
 
         while (candidate.isBefore(today)) {
-            candidate = candidate.plusMonths(frequency.months.toLong())
+            cycle++
+            candidate = renewalDateForCycle(contractStartDate, frequency, cycle)
         }
         return candidate
     }

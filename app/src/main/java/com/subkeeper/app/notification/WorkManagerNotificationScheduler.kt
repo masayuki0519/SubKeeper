@@ -4,6 +4,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.subkeeper.app.data.model.ReminderOffset
 import com.subkeeper.app.data.model.Subscription
 import com.subkeeper.app.domain.date.ReminderPlanner
 import java.time.Duration
@@ -28,11 +29,11 @@ class WorkManagerNotificationScheduler @Inject constructor(
         cancelReminders(subscription.id)
 
         val today = LocalDate.now()
-        ReminderPlanner.upcomingReminders(subscription.nextRenewalDate, today).forEach { plan ->
+        ReminderPlanner.upcomingReminders(subscription.nextRenewalDate, subscription.reminderOffsets, today).forEach { plan ->
             val delay = delayUntil(plan.notifyDate)
             val inputData = workDataOf(
                 ReminderWorker.KEY_SUBSCRIPTION_ID to subscription.id,
-                ReminderWorker.KEY_DAYS_BEFORE to plan.daysBefore,
+                ReminderWorker.KEY_OFFSET to plan.offset.name,
             )
             val request = OneTimeWorkRequestBuilder<ReminderWorker>()
                 .setInitialDelay(delay.toMillis(), TimeUnit.MILLISECONDS)
@@ -41,7 +42,7 @@ class WorkManagerNotificationScheduler @Inject constructor(
                 .build()
 
             workManager.enqueueUniqueWork(
-                workNameFor(subscription.id, plan.daysBefore),
+                workNameFor(subscription.id, plan.offset),
                 ExistingWorkPolicy.REPLACE,
                 request,
             )
@@ -60,7 +61,7 @@ class WorkManagerNotificationScheduler @Inject constructor(
 
     private fun tagFor(subscriptionId: Long) = "subscription_$subscriptionId"
 
-    private fun workNameFor(subscriptionId: Long, daysBefore: Int) = "reminder_${subscriptionId}_$daysBefore"
+    private fun workNameFor(subscriptionId: Long, offset: ReminderOffset) = "reminder_${subscriptionId}_${offset.name}"
 
     companion object {
         /** 通知を送る時刻（端末のローカル時刻）。日単位の精度で十分なため固定時刻とする。 */

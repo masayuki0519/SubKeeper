@@ -1,5 +1,6 @@
 package com.subkeeper.app.domain.date
 
+import com.subkeeper.app.data.model.ReminderOffset
 import java.time.LocalDate
 
 /**
@@ -8,18 +9,19 @@ import java.time.LocalDate
  */
 object ReminderPlanner {
 
-    /** 更新日の何日前に通知するか（当日を含む）。 */
-    val DAYS_BEFORE_OFFSETS = listOf(3, 2, 1, 0)
-
     /**
-     * [today] 以降（当日含む）に発火すべきリマインドのみを返す。
-     * 例えば登録時点で更新日まで1日しかない場合、3日前・2日前分は返さない。
+     * [reminderOffsets] のうち、[today] 以降（当日含む）に発火すべきリマインドのみを
+     * 通知日の昇順で返す。例えば登録時点で更新日まで1日しかない場合、
+     * 1週間前・3日前分は返さない。
      */
-    fun upcomingReminders(nextRenewalDate: LocalDate, today: LocalDate = LocalDate.now()): List<ReminderPlan> =
-        DAYS_BEFORE_OFFSETS.mapNotNull { daysBefore ->
-            val notifyDate = nextRenewalDate.minusDays(daysBefore.toLong())
-            if (notifyDate.isBefore(today)) null else ReminderPlan(notifyDate, daysBefore)
-        }
+    fun upcomingReminders(
+        nextRenewalDate: LocalDate,
+        reminderOffsets: Set<ReminderOffset>,
+        today: LocalDate = LocalDate.now(),
+    ): List<ReminderPlan> = reminderOffsets
+        .map { offset -> ReminderPlan(nextRenewalDate.minusDays(offset.daysBefore.toLong()), offset) }
+        .filter { !it.notifyDate.isBefore(today) }
+        .sortedBy { it.notifyDate }
 }
 
-data class ReminderPlan(val notifyDate: LocalDate, val daysBefore: Int)
+data class ReminderPlan(val notifyDate: LocalDate, val offset: ReminderOffset)

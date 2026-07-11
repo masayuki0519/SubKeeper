@@ -7,126 +7,141 @@ import org.junit.Test
 
 class RenewalDateCalculatorTest {
 
-    // --- nextRenewalDate: 通常ケース ---
+    // --- renewalDateForCycle: 通常ケース ---
 
     @Test
     fun `1か月ごとの更新日を正しく計算できる`() {
-        val current = LocalDate.of(2026, 1, 15)
-        val result = RenewalDateCalculator.nextRenewalDate(current, RenewalFrequency.MONTHLY)
+        val start = LocalDate.of(2026, 1, 15)
+        val result = RenewalDateCalculator.renewalDateForCycle(start, RenewalFrequency.MONTHLY, 1)
         assertEquals(LocalDate.of(2026, 2, 15), result)
     }
 
     @Test
     fun `3か月ごとの更新日を正しく計算できる`() {
-        val current = LocalDate.of(2026, 1, 15)
-        val result = RenewalDateCalculator.nextRenewalDate(current, RenewalFrequency.QUARTERLY)
+        val start = LocalDate.of(2026, 1, 15)
+        val result = RenewalDateCalculator.renewalDateForCycle(start, RenewalFrequency.QUARTERLY, 1)
         assertEquals(LocalDate.of(2026, 4, 15), result)
     }
 
     @Test
     fun `1年ごとの更新日を正しく計算できる`() {
-        val current = LocalDate.of(2026, 1, 15)
-        val result = RenewalDateCalculator.nextRenewalDate(current, RenewalFrequency.YEARLY)
+        val start = LocalDate.of(2026, 1, 15)
+        val result = RenewalDateCalculator.renewalDateForCycle(start, RenewalFrequency.YEARLY, 1)
         assertEquals(LocalDate.of(2027, 1, 15), result)
     }
 
-    // --- 月末補正 ---
+    @Test
+    fun `cycle0は契約開始日そのものになる`() {
+        val start = LocalDate.of(2026, 1, 15)
+        assertEquals(start, RenewalDateCalculator.renewalDateForCycle(start, RenewalFrequency.MONTHLY, 0))
+    }
+
+    // --- 毎月更新：月末契約は以後も月末を維持する ---
 
     @Test
-    fun `1月31日の1か月後は2月28日に補正される（平年）`() {
-        val current = LocalDate.of(2026, 1, 31)
-        val result = RenewalDateCalculator.nextRenewalDate(current, RenewalFrequency.MONTHLY)
-        assertEquals(LocalDate.of(2026, 2, 28), result)
+    fun `1月31日起点の毎月更新は月末を維持する（2月28日→3月31日→4月30日）`() {
+        val start = LocalDate.of(2026, 1, 31)
+        assertEquals(LocalDate.of(2026, 2, 28), RenewalDateCalculator.renewalDateForCycle(start, RenewalFrequency.MONTHLY, 1))
+        assertEquals(LocalDate.of(2026, 3, 31), RenewalDateCalculator.renewalDateForCycle(start, RenewalFrequency.MONTHLY, 2))
+        assertEquals(LocalDate.of(2026, 4, 30), RenewalDateCalculator.renewalDateForCycle(start, RenewalFrequency.MONTHLY, 3))
     }
 
     @Test
-    fun `1月31日の1か月後は2月29日に補正される（うるう年）`() {
-        val current = LocalDate.of(2024, 1, 31)
-        val result = RenewalDateCalculator.nextRenewalDate(current, RenewalFrequency.MONTHLY)
-        assertEquals(LocalDate.of(2024, 2, 29), result)
+    fun `うるう年1月31日起点の毎月更新（2月29日→3月31日）`() {
+        val start = LocalDate.of(2024, 1, 31)
+        assertEquals(LocalDate.of(2024, 2, 29), RenewalDateCalculator.renewalDateForCycle(start, RenewalFrequency.MONTHLY, 1))
+        assertEquals(LocalDate.of(2024, 3, 31), RenewalDateCalculator.renewalDateForCycle(start, RenewalFrequency.MONTHLY, 2))
     }
 
     @Test
-    fun `11月30日の3か月後は2月28日に補正される（平年）`() {
-        val current = LocalDate.of(2025, 11, 30)
-        val result = RenewalDateCalculator.nextRenewalDate(current, RenewalFrequency.QUARTERLY)
-        assertEquals(LocalDate.of(2026, 2, 28), result)
-    }
-
-    // --- うるう年 ---
-
-    @Test
-    fun `2月29日の1年後は2月28日に補正される（翌年が平年）`() {
-        val current = LocalDate.of(2024, 2, 29)
-        val result = RenewalDateCalculator.nextRenewalDate(current, RenewalFrequency.YEARLY)
-        assertEquals(LocalDate.of(2025, 2, 28), result)
+    fun `4月30日起点の毎月更新も月末契約として扱われる（5月31日→6月30日）`() {
+        val start = LocalDate.of(2026, 4, 30)
+        assertEquals(LocalDate.of(2026, 5, 31), RenewalDateCalculator.renewalDateForCycle(start, RenewalFrequency.MONTHLY, 1))
+        assertEquals(LocalDate.of(2026, 6, 30), RenewalDateCalculator.renewalDateForCycle(start, RenewalFrequency.MONTHLY, 2))
     }
 
     @Test
-    fun `2月29日から複数回更新すると補正後の2月28日が以後も維持される`() {
-        // 2024/2/29 -> 2025/2/28（補正）-> 2026/2/28 -> 2027/2/28 -> 2028/2/28
-        // 各回の更新は直前の更新日を基準に計算するため、うるう年が巡ってきても
-        // 元々の29日には戻らず、一度補正された28日が引き継がれる。
-        val current = LocalDate.of(2024, 2, 29)
-        var result = current
-        repeat(4) {
-            result = RenewalDateCalculator.nextRenewalDate(result, RenewalFrequency.YEARLY)
-        }
-        assertEquals(LocalDate.of(2028, 2, 28), result)
+    fun `1月30日起点（月末ではない）は2月に28日へ補正され3月に30日へ戻る`() {
+        val start = LocalDate.of(2026, 1, 30)
+        assertEquals(LocalDate.of(2026, 2, 28), RenewalDateCalculator.renewalDateForCycle(start, RenewalFrequency.MONTHLY, 1))
+        assertEquals(LocalDate.of(2026, 3, 30), RenewalDateCalculator.renewalDateForCycle(start, RenewalFrequency.MONTHLY, 2))
     }
 
-    // --- 複数回更新日をまたいだ場合（upcomingRenewalDate） ---
+    // --- 3か月更新 ---
 
     @Test
-    fun `過去の日付を1か月更新で今日以降まで進められる`() {
-        val anchor = LocalDate.of(2025, 1, 15)
+    fun `11月30日起点の3か月更新（2月28日→5月31日）`() {
+        val start = LocalDate.of(2026, 11, 30)
+        assertEquals(LocalDate.of(2027, 2, 28), RenewalDateCalculator.renewalDateForCycle(start, RenewalFrequency.QUARTERLY, 1))
+        assertEquals(LocalDate.of(2027, 5, 31), RenewalDateCalculator.renewalDateForCycle(start, RenewalFrequency.QUARTERLY, 2))
+    }
+
+    @Test
+    fun `うるう年11月30日起点の3か月更新（2月28日→5月31日）`() {
+        val start = LocalDate.of(2024, 11, 30)
+        assertEquals(LocalDate.of(2025, 2, 28), RenewalDateCalculator.renewalDateForCycle(start, RenewalFrequency.QUARTERLY, 1))
+        assertEquals(LocalDate.of(2025, 5, 31), RenewalDateCalculator.renewalDateForCycle(start, RenewalFrequency.QUARTERLY, 2))
+    }
+
+    // --- 1年更新 ---
+
+    @Test
+    fun `2月29日起点の1年更新（2025年2月28日→2026年2月28日）`() {
+        val start = LocalDate.of(2024, 2, 29)
+        assertEquals(LocalDate.of(2025, 2, 28), RenewalDateCalculator.renewalDateForCycle(start, RenewalFrequency.YEARLY, 1))
+        assertEquals(LocalDate.of(2026, 2, 28), RenewalDateCalculator.renewalDateForCycle(start, RenewalFrequency.YEARLY, 2))
+    }
+
+    @Test
+    fun `2月29日起点の1年更新は次のうるう年に29日へ戻る`() {
+        val start = LocalDate.of(2024, 2, 29)
+        assertEquals(LocalDate.of(2028, 2, 29), RenewalDateCalculator.renewalDateForCycle(start, RenewalFrequency.YEARLY, 4))
+    }
+
+    // --- nextRenewalDate: 今日以降で最初に迎える更新日 ---
+
+    @Test
+    fun `契約開始日が未来なら契約開始日そのものを返す`() {
+        val start = LocalDate.of(2026, 8, 1)
         val today = LocalDate.of(2026, 7, 11)
-        val result = RenewalDateCalculator.upcomingRenewalDate(anchor, RenewalFrequency.MONTHLY, today)
-        assertEquals(LocalDate.of(2026, 7, 15), result)
+        assertEquals(start, RenewalDateCalculator.nextRenewalDate(start, RenewalFrequency.MONTHLY, today))
     }
 
     @Test
-    fun `過去の日付を3か月更新で今日以降まで進められる`() {
-        val anchor = LocalDate.of(2025, 1, 10)
+    fun `契約開始日がちょうど今日ならそのまま返す`() {
         val today = LocalDate.of(2026, 7, 11)
-        val result = RenewalDateCalculator.upcomingRenewalDate(anchor, RenewalFrequency.QUARTERLY, today)
-        // 2025/1/10 -> 4/10 -> 7/10 -> 10/10 -> 2026/1/10 -> 4/10 -> 7/10 は today(7/11) より前のため
-        // さらに1サイクル進み 2026/10/10 になる
-        assertEquals(LocalDate.of(2026, 10, 10), result)
+        assertEquals(today, RenewalDateCalculator.nextRenewalDate(today, RenewalFrequency.MONTHLY, today))
     }
 
     @Test
-    fun `過去の日付を1年更新で今日以降まで進められる`() {
-        val anchor = LocalDate.of(2020, 3, 1)
+    fun `複数周期を経過した契約開始日から今日以降で最初の更新日を求められる（毎月）`() {
+        val start = LocalDate.of(2025, 1, 15)
         val today = LocalDate.of(2026, 7, 11)
-        val result = RenewalDateCalculator.upcomingRenewalDate(anchor, RenewalFrequency.YEARLY, today)
-        assertEquals(LocalDate.of(2027, 3, 1), result)
+        // 2025/1/15 起点で毎月更新: ... 2026/7/15 は today より後なので、直近は2026/7/15
+        assertEquals(LocalDate.of(2026, 7, 15), RenewalDateCalculator.nextRenewalDate(start, RenewalFrequency.MONTHLY, today))
     }
 
     @Test
-    fun `更新日が今日より後なら変更されない`() {
-        val anchor = LocalDate.of(2026, 8, 1)
+    fun `複数周期を経過した契約開始日から今日以降で最初の更新日を求められる（3か月）`() {
+        val start = LocalDate.of(2025, 1, 10)
         val today = LocalDate.of(2026, 7, 11)
-        val result = RenewalDateCalculator.upcomingRenewalDate(anchor, RenewalFrequency.MONTHLY, today)
-        assertEquals(anchor, result)
+        // 2025/1/10 -> 4/10 -> 7/10 -> 10/10 -> 2026/1/10 -> 4/10 -> 7/10（todayより前）-> 10/10
+        assertEquals(LocalDate.of(2026, 10, 10), RenewalDateCalculator.nextRenewalDate(start, RenewalFrequency.QUARTERLY, today))
     }
 
     @Test
-    fun `更新日がちょうど今日ならそのまま返す`() {
+    fun `複数周期を経過した契約開始日から今日以降で最初の更新日を求められる（1年）`() {
+        val start = LocalDate.of(2020, 3, 1)
         val today = LocalDate.of(2026, 7, 11)
-        val result = RenewalDateCalculator.upcomingRenewalDate(today, RenewalFrequency.MONTHLY, today)
-        assertEquals(today, result)
+        assertEquals(LocalDate.of(2027, 3, 1), RenewalDateCalculator.nextRenewalDate(start, RenewalFrequency.YEARLY, today))
     }
 
     @Test
-    fun `月末をまたぐ起点日から過去分をまとめて進めても不正な日付にならない`() {
-        // 2025/11/30 起点、3か月ごと、today=2026/6/1。
-        // 6か月分をまとめて進めると 2025/11/30 + 6か月 = 2026/5/30（Jan/Feb を経由しないため補正なし）。
-        // これはまだ today より前なのでさらに3か月進め、2026/8/30 になる。
-        val anchor = LocalDate.of(2025, 11, 30)
+    fun `月末契約が複数周期を経過しても月末維持のまま今日以降の更新日を求められる`() {
+        // 2025/11/30(月末契約) -> 2026/2/28 -> 2026/5/31 -> 2026/8/31。today=2026/6/1 の直近未来は 2026/8/31。
+        val start = LocalDate.of(2025, 11, 30)
         val today = LocalDate.of(2026, 6, 1)
-        val result = RenewalDateCalculator.upcomingRenewalDate(anchor, RenewalFrequency.QUARTERLY, today)
-        assertEquals(LocalDate.of(2026, 8, 30), result)
+        assertEquals(LocalDate.of(2026, 8, 31), RenewalDateCalculator.nextRenewalDate(start, RenewalFrequency.QUARTERLY, today))
     }
 
     // --- daysUntil ---

@@ -5,23 +5,32 @@
 `com.subkeeper.app` を採用。ユーザーに3案（`com.subkeeper.app` / `dev.subkeeper.mobile` /
 `io.github.<user>.subkeeper`）を提示し、シンプルさを理由に選定された。
 
-## 日付計算：java.time.LocalDate を採用
+## 日付計算：契約開始日を基準にサイクルごと独立計算する（java.time.LocalDate を利用）
 
 - `minSdk = 26`（Android 8.0）とすることで、`java.time.*` をコアライブラリの
   デシュガリングなしでネイティブに利用できる（`java.time` はAPI 26以降で標準搭載）
 - `LocalDate` はタイムゾーンを持たないカレンダー上の日付型であり、「更新日」という
   タイムゾーンに依存しない概念と一致する。端末のタイムゾーン変更に伴う更新日のズレを
   そもそも起こさない設計にできる
-- `LocalDate.plusMonths(n)` は、加算後の日が対象月に存在しない場合、自動的に
-  その月の最終日に補正する（例: 1/31 + 1か月 → 2/28）。この標準挙動が要件の
-  「その月の最終日に補正する」と一致するため、自前の月末補正ロジックを実装していない
-- 過去日付から次回更新日を求める `upcomingRenewalDate()` は、経過月数を概算して
-  大きくジャンプしたのち、1サイクルずつ前進して確定させる方式にした。
-  これにより極端に古い日付（例: 数年前）でもループ回数を抑えられる
-- 注意点: `plusMonths` の補正は「直前の計算結果」を基準に行われるため、一度
-  月末補正（例: 2/29 → 2/28）が発生すると、以後うるう年が巡ってきても
-  元の日（29日）には自動的に戻らない。これは仕様上のシンプルな挙動として許容し、
-  ユニットテストで明示的に検証している
+- ユーザーは「次回更新日」ではなく「契約開始日」を入力し、次回更新日は
+  契約開始日と更新頻度から `RenewalDateCalculator` が自動計算する。契約開始日が
+  未来の場合は保存をブロックし、画面上にエラーを表示する
+- 当初は直前の計算結果に対して `plusMonths()` を繰り返し適用する方式だったが、
+  この方式では一度月末補正（例: 2/29 → 2/28）が発生すると、以後の周期でも
+  本来の日付（例: 30日）に戻らず、不必要に小さい日に固定され続けてしまう問題があった
+  （例: 1/30 起点の毎月更新が 2/28 → 3/28 → 4/28 と固定されてしまい、
+  3月は本来30日まであるにもかかわらず28日のままになる）
+- そのため `RenewalDateCalculator.renewalDateForCycle()` は毎回「契約開始日」を
+  基準に、そのサイクル数（`YearMonth.plusMonths(cycle * frequency.months)`）を
+  独立して計算する方式に変更した。契約開始日がその月の最終日であれば「月末契約」と
+  みなし、以後すべての周期で対象月の最終日を採用する。そうでなければ契約開始日の
+  日付を維持し、日数が足りない月だけ最終日に補正する
+- 過去の契約開始日から今日以降で最初の更新日を求める `nextRenewalDate()` は、
+  経過月数を概算して大きくジャンプしたのち、1サイクルずつ前進して確定させる方式に
+  した。これにより極端に古い契約開始日（例: 数年前）でもループ回数を抑えられる
+- 上記の仕様は「1/31起点の毎月更新→2/28→3/31→4/30」「1/30起点→2/28→3/30
+  （30日に復帰）」「2/29起点の1年更新を4回繰り返すと2028/2/29に戻る」等の
+  ケースをユニットテストで明示的に検証している
 
 ## 通知方式：WorkManagerを採用（AlarmManagerではなく）
 
@@ -32,19 +41,21 @@
 | AlarmManager（exact alarm） | 分・秒単位 | 自前でBOOT_COMPLETEDを実装し再設定が必要 | Android 12+で`SCHEDULE_EXACT_ALARM`が必要、ユーザーが無効化可能 |
 | WorkManager | 数分〜数時間程度の遅延を許容 | 内部でRoomベースの永続化を行い自動的に再スケジュールされる | 通常の通知権限のみ |
 
-本アプリの通知要件は「更新日の3日前・2日前・1日前・当日」という**日単位の精度**で
+本アプリの通知要件は「更新日の1週間前・3日前・前日」という**日単位の精度**で
 十分であり、秒・分単位の正確な時刻は不要と判断した。公式ドキュメントの指針
 （正確な時刻が必須な場合はAlarmManager、それ以外の遅延実行が許容できる場合は
 WorkManagerを推奨）に従い、WorkManagerを採用する。
 
 実装方針（実装済み）:
-- サブスクリプションごとに、リマインドタイミング（3日前/2日前/1日前/当日）に対応する
-  `OneTimeWorkRequest` を一意な作業名（`reminder_{subscriptionId}_{daysBefore}`）で
-  `enqueueUniqueWork(REPLACE)` を用いてスケジュールする
+- サブスクリプションごとに、ユーザーが選択したリマインドタイミング
+  （[ReminderOffset]: 1週間前/3日前/前日、複数選択可・初期値は前日のみ）に対応する
+  `OneTimeWorkRequest` を一意な作業名（`reminder_{subscriptionId}_{offset名}`）で
+  `enqueueUniqueWork(REPLACE)` を用いてスケジュールする。**更新日当日の通知は
+  行わない**（要件により廃止）
 - `scheduleReminders()` は呼び出しの都度、対象サブスクリプションのタグ
   (`subscription_{id}`) に紐づく既存Workを全てキャンセルしてから再設定する。
-  これにより編集でリマインド件数が減った場合（例: 4件→1件）でも古いWorkが
-  残り続けることがない
+  これにより編集で選択タイミングが変わった場合や、通知をすべて解除した場合でも
+  古いWorkが残り続けることがない
 - 削除時は `cancelReminders()` でタグ単位に一括キャンセルする
 - WorkManager自体のスケジュールは端末再起動・アプリ更新をまたいでも
   永続化されるが、`setInitialDelay` は経過時間（elapsed realtime）ベースであり、
@@ -52,10 +63,12 @@ WorkManagerを推奨）に従い、WorkManagerを採用する。
   補うため、`ReconciliationWorker` を日次の `PeriodicWorkRequest`
   （`enqueueUniquePeriodicWork` + `KEEP`）としてアプリ起動時に登録し、
   全サブスクリプションの次回更新日とリマインドを毎日再計算・再スケジュールする
-- 更新日当日(daysBefore=0)の通知を表示した `ReminderWorker` は、その場で
-  `RenewalDateCalculator.nextRenewalDate()` を呼んで次回更新日を計算し、
-  Repositoryを更新したうえで次サイクル分を再スケジュールする（「更新日経過後に
-  次回分が設定される」という要件を満たす）
+- 更新日当日の通知を廃止したことに伴い、`ReminderWorker` は通知を表示するだけの
+  単純な処理になった（Repositoryの更新や次サイクルの再スケジュールは行わない）。
+  更新日が過ぎた後の「次回更新日の再計算・リマインド再設定」は、日次の
+  `ReconciliationWorker` が一括して担う（`RenewalDateCalculator.nextRenewalDate()`
+  を契約開始日から計算し直し、キャッシュされた `nextRenewalDate` と異なれば更新する）。
+  最大で1日弱の反映遅延が生じ得るが、当日通知が無くなったため実用上問題ない
 - 通知権限（`POST_NOTIFICATIONS`, API 33+）が無い場合、`NotificationHelper` は
   `notify()` を呼ばずに早期リターンする。WorkManager側のスケジュール自体は
   権限の有無に関わらず継続するため、後から権限が許可されれば以後のリマインドは
@@ -64,6 +77,13 @@ WorkManagerを推奨）に従い、WorkManagerを採用する。
   追加せず、Navigation Composeの `deepLinks` と `NavController.handleDeepLink()`
   をアプリ内部でのみ使う方式にした（`PendingIntent` は常に `MainActivity` を
   明示的に指定するため、OSによるURI解決は不要）
+
+### リマインド種類の拡張しやすさ
+
+`ReminderOffset` はenumに `daysBefore: Int` を持たせるだけの単純な構造にし、
+Roomには `Set<ReminderOffset>` をカンマ区切りのenum名文字列として保存する
+（`Converters.fromReminderOffsets` / `toReminderOffsets`）。将来オフセットの
+種類を増やす場合もenumに定数を1つ追加するだけで済み、テーブルへの列追加は不要。
 
 ## 金額の型と換算の丸め方
 
@@ -78,6 +98,49 @@ WorkManagerを推奨）に従い、WorkManagerを採用する。
 
 `RenewalFrequency` / `SubscriptionCategory` はRoomの標準サポートにより自動的に文字列
 （enum名）として保存される。専用の`TypeConverter`は不要。
+
+## Room Migration v2 → v3：契約開始日追加とカテゴリ整理は破壊的Migrationで対応
+
+「次回更新日」の直接入力から「契約開始日＋更新頻度」による自動計算へ変更するにあたり、
+既存の `nextRenewalDate` は更新サイクル上のどこか1点を指す値であり、ユーザーが
+実際に契約を開始した日付ではない。これを新しい `contractStartDate` へ単純にコピーすると、
+画面に誤った契約開始日を表示することになるため行わない。
+
+本アプリはまだ実運用前（Phase 3、未リリース）であり、既存の登録データは実機での
+動作確認用に登録したテストデータのみであることをユーザーに確認したうえで、
+`MIGRATION_2_3` は `subscriptions` テーブルを `DROP` して新スキーマで再作成する
+（既存データは破棄される）方式を採用した。この方針により、同じタイミングで行った
+「クラウド」カテゴリの廃止（`CLOUD` → `OTHER` への統合）も、個別のUPDATE文を
+書かずに自然に解消される（テーブルが空になるため、`CLOUD` という文字列を持つ行が
+一切残らない。Roomの列挙型変換は未知の文字列に対して例外を投げるため、この方式は
+Migration後に古いカテゴリ値でクラッシュするリスクも同時に排除している）。
+
+## カテゴリの見直し：クラウド・ソフトウェア系サービスは「その他」に統合
+
+利用実績・判断のしやすさを踏まえ、カテゴリを「動画・音楽・ゲーム・その他」の4種類に
+整理した。iCloud+、Google One、Microsoft 365、Adobe Creative Cloud、Dropbox は
+`SubscriptionCatalog` 内で `SubscriptionCategory.OTHER` に変更。単一のリストで
+管理しているため、カテゴリの再割り当てもこの1箇所の変更で完結する。
+
+## カテゴリ・更新頻度チップの文字切れ対応
+
+実機確認で、`Row(Modifier.fillMaxWidth())` に並べたFilterChipの合計幅が画面幅を
+超える場合、はみ出した分（特に最後の「その他」）が見切れる問題が判明した。
+2列配置やドロップダウンよりも、既存の横一列レイアウトと操作感を維持できる
+`Modifier.horizontalScroll(rememberScrollState())` を採用し、チップ自体の文字を
+縮小せずに済む形で解決した（登録・編集画面の更新頻度／カテゴリ、一覧画面の
+更新頻度／カテゴリ絞り込みの全箇所に適用）。
+
+## openWebsite の防御的修正：FLAG_ACTIVITY_NEW_TASK
+
+一覧画面から直接「公式サイトを開く」機能を追加する際のテスト作成中に、
+`Context.startActivity()` はActivityではないContext（Application Contextなど）
+から呼ばれると `FLAG_ACTIVITY_NEW_TASK` が無いことを理由に
+`AndroidRuntimeException` を投げることが判明した。この例外は
+`ActivityNotFoundException` の catch では捕捉できず、呼び出し元のContextの種類
+次第でクラッシュし得る状態だった。`openWebsite()` の `Intent` に
+`FLAG_ACTIVITY_NEW_TASK` を常に付与することで、Activity Context・
+Application Contextのどちらから呼ばれても安全に動作するようにした。
 
 ## サービスカタログ：コード内の単一リストで管理（Roomへの大量固定保存はしない）
 

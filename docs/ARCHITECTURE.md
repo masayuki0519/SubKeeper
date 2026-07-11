@@ -14,7 +14,7 @@ domain/        UIにもRoomにも依存しない純粋ロジック
   money/       金額換算（月額・年額）
   url/         公式サイトURLの正規化・検証
 data/
-  model/       ドメインモデル（Subscription, RenewalFrequency, SubscriptionCategory）
+  model/       ドメインモデル（Subscription, RenewalFrequency, SubscriptionCategory, ReminderOffset）
   local/       Room（Entity, Dao, Database, TypeConverters, Migration）
   repository/  Repositoryインターフェースと実装
 catalog/       プリセットサービスカタログと画面間の選択結果の橋渡し
@@ -49,8 +49,11 @@ RepositoryとNotificationSchedulerを直接呼び出す構成にしている。
 ## 日付計算
 
 `minSdk = 26` のため `java.time.LocalDate` をデスシュガリングなしでそのまま利用できる。
-`LocalDate.plusMonths()` は存在しない日付を自動的にその月の最終日へ補正する仕様を持つため、
-月末補正のロジックを自前で実装する必要がない。詳細は [DECISIONS.md](DECISIONS.md) を参照。
+ユーザーは「次回更新日」ではなく「契約開始日」を入力し、`RenewalDateCalculator` が
+契約開始日と更新頻度から毎回サイクル数を独立して計算する（直前の計算結果を基準に
+`plusMonths()` を繰り返し適用しない）ことで、月末契約が以後も月末を維持しつつ、
+月末でない契約は元の日付に復帰する仕様を実現している。詳細は
+[DECISIONS.md](DECISIONS.md) を参照。
 
 ## 通知
 
@@ -58,14 +61,16 @@ WorkManagerを用いて実装している。理由は [DECISIONS.md](DECISIONS.m
 
 - `NotificationHelper`: 通知チャンネルの作成、通知の組み立てと表示。権限が無い場合は
   何もせず戻る（クラッシュさせない）
-- `ReminderWorker`（HiltWorker）: 1件のリマインドを表示する。更新日当日(daysBefore=0)の
-  通知後は次回更新日を計算してRepositoryを更新し、次サイクル分を再スケジュールする
+- `ReminderWorker`（HiltWorker）: 1件のリマインド（[ReminderOffset]: 1週間前/3日前/前日の
+  いずれか）を表示するだけの単純なWorker。更新日当日の通知は行わないため、
+  次回更新日の再計算やRepository更新は行わない
 - `ReconciliationWorker`（HiltWorker, 日次PeriodicWork）: 全サブスクリプションの
-  次回更新日とリマインドを再計算・再スケジュールする。端末の日付/タイムゾーン変更や、
-  何らかの理由で個々のリマインドが発火しなかった場合の保険として機能する
+  次回更新日（`contractStartDate` から再計算）とリマインドを再計算・再スケジュールする。
+  端末の日付/タイムゾーン変更や、更新日経過後の次サイクルへの切り替えを一手に担う
 - `WorkManagerNotificationScheduler`: サブスクリプションIDごとの一意なタグ
   (`subscription_{id}`) で全リマインドを管理し、`scheduleReminders()` は必ず
-  既存分を解除してから再設定するため、編集時も重複や取りこぼしが起きない
+  既存分を解除してから、選択中の `reminderOffsets` に基づいて再設定するため、
+  編集で通知タイミングを変更しても重複や取りこぼしが起きない
 - 通知タップ時の画面遷移は Navigation Compose のディープリンク
   (`subkeeper://subscription_edit?id={id}`) を使い、`MainActivity` が
   `onNewIntent` / 起動時 `Intent` の両方を `NavController.handleDeepLink()` に渡す

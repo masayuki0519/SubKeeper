@@ -5,6 +5,7 @@ import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.subkeeper.app.data.model.ReminderOffset
 import com.subkeeper.app.data.model.RenewalFrequency
 import com.subkeeper.app.data.model.Subscription
 import java.time.LocalDate
@@ -23,6 +24,7 @@ class NotificationHelperTest {
         id = 1,
         serviceName = "Netflix",
         price = 1_000,
+        contractStartDate = LocalDate.of(2026, 7, 1),
         nextRenewalDate = LocalDate.of(2026, 8, 1),
         frequency = RenewalFrequency.MONTHLY,
         memo = "",
@@ -33,7 +35,7 @@ class NotificationHelperTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         shadowOf(context as Application).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
 
-        NotificationHelper.notifyReminder(context, subscription, 0)
+        NotificationHelper.notifyReminder(context, subscription, ReminderOffset.ONE_DAY_BEFORE)
 
         val manager = context.getSystemService(NotificationManager::class.java)
         assertEquals(0, manager.activeNotifications.size)
@@ -44,7 +46,7 @@ class NotificationHelperTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
 
-        NotificationHelper.notifyReminder(context, subscription, 3)
+        NotificationHelper.notifyReminder(context, subscription, ReminderOffset.THREE_DAYS_BEFORE)
 
         val manager = context.getSystemService(NotificationManager::class.java)
         assertEquals(1, manager.activeNotifications.size)

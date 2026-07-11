@@ -7,6 +7,8 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
+import com.subkeeper.app.data.model.DEFAULT_REMINDER_OFFSETS
+import com.subkeeper.app.data.model.ReminderOffset
 import com.subkeeper.app.data.model.RenewalFrequency
 import com.subkeeper.app.data.model.Subscription
 import java.time.LocalDate
@@ -24,13 +26,19 @@ class WorkManagerNotificationSchedulerTest {
     private lateinit var workManager: WorkManager
     private lateinit var scheduler: WorkManagerNotificationScheduler
 
-    private fun subscription(id: Long = 1, date: LocalDate) = Subscription(
+    private fun subscription(
+        id: Long = 1,
+        date: LocalDate,
+        reminderOffsets: Set<ReminderOffset> = DEFAULT_REMINDER_OFFSETS,
+    ) = Subscription(
         id = id,
         serviceName = "Netflix",
         price = 1_000,
+        contractStartDate = date.minusMonths(1),
         nextRenewalDate = date,
         frequency = RenewalFrequency.MONTHLY,
         memo = "",
+        reminderOffsets = reminderOffsets,
     )
 
     @Before
@@ -49,17 +57,8 @@ class WorkManagerNotificationSchedulerTest {
             .count { it.state == WorkInfo.State.ENQUEUED }
 
     @Test
-    fun `登録すると更新日までのリマインド件数分のWorkが設定される`() {
+    fun `初期値の前日のみ選択した場合は1件のWorkが設定される`() {
         val subscription = subscription(date = LocalDate.now().plusDays(10))
-
-        scheduler.scheduleReminders(subscription)
-
-        assertEquals(4, enqueuedCount(subscription.id))
-    }
-
-    @Test
-    fun `更新日が今日の場合は当日分のみ設定される`() {
-        val subscription = subscription(date = LocalDate.now())
 
         scheduler.scheduleReminders(subscription)
 
@@ -67,20 +66,72 @@ class WorkManagerNotificationSchedulerTest {
     }
 
     @Test
-    fun `編集で日付が変わると古いWorkが解除され新しい内容で再設定される`() {
+    fun `1週間前3日前前日をすべて選択すると3件のWorkが設定される`() {
+        val subscription = subscription(
+            date = LocalDate.now().plusDays(10),
+            reminderOffsets = setOf(
+                ReminderOffset.ONE_WEEK_BEFORE,
+                ReminderOffset.THREE_DAYS_BEFORE,
+                ReminderOffset.ONE_DAY_BEFORE,
+            ),
+        )
+
+        scheduler.scheduleReminders(subscription)
+
+        assertEquals(3, enqueuedCount(subscription.id))
+    }
+
+    @Test
+    fun `更新日まで1日の場合は前日分のみ設定される（1週間前と3日前は既に過ぎている）`() {
+        val subscription = subscription(
+            date = LocalDate.now().plusDays(1),
+            reminderOffsets = setOf(
+                ReminderOffset.ONE_WEEK_BEFORE,
+                ReminderOffset.THREE_DAYS_BEFORE,
+                ReminderOffset.ONE_DAY_BEFORE,
+            ),
+        )
+
+        scheduler.scheduleReminders(subscription)
+
+        assertEquals(1, enqueuedCount(subscription.id))
+    }
+
+    @Test
+    fun `通知タイミングを変更すると古いWorkが解除され新しい選択で再設定される`() {
         val subscription = subscription(date = LocalDate.now().plusDays(10))
         scheduler.scheduleReminders(subscription)
-        assertEquals(4, enqueuedCount(subscription.id))
+        assertEquals(1, enqueuedCount(subscription.id))
 
-        val updated = subscription.copy(nextRenewalDate = LocalDate.now())
+        val updated = subscription.copy(
+            reminderOffsets = setOf(ReminderOffset.ONE_WEEK_BEFORE, ReminderOffset.THREE_DAYS_BEFORE),
+        )
         scheduler.scheduleReminders(updated)
 
-        assertEquals(1, enqueuedCount(subscription.id))
+        assertEquals(2, enqueuedCount(subscription.id))
+    }
+
+    @Test
+    fun `通知をすべて解除すると何も設定されない`() {
+        val subscription = subscription(date = LocalDate.now().plusDays(10))
+        scheduler.scheduleReminders(subscription)
+
+        val updated = subscription.copy(reminderOffsets = emptySet())
+        scheduler.scheduleReminders(updated)
+
+        assertEquals(0, enqueuedCount(subscription.id))
     }
 
     @Test
     fun `削除すると全てのリマインドが解除される`() {
-        val subscription = subscription(date = LocalDate.now().plusDays(10))
+        val subscription = subscription(
+            date = LocalDate.now().plusDays(10),
+            reminderOffsets = setOf(
+                ReminderOffset.ONE_WEEK_BEFORE,
+                ReminderOffset.THREE_DAYS_BEFORE,
+                ReminderOffset.ONE_DAY_BEFORE,
+            ),
+        )
         scheduler.scheduleReminders(subscription)
 
         scheduler.cancelReminders(subscription.id)

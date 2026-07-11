@@ -30,8 +30,8 @@ class ReconciliationWorker @AssistedInject constructor(
         val subscriptions = repository.observeAll().first()
 
         subscriptions.forEach { subscription ->
-            val upcoming = RenewalDateCalculator.upcomingRenewalDate(
-                subscription.nextRenewalDate,
+            val upcoming = RenewalDateCalculator.nextRenewalDate(
+                subscription.contractStartDate,
                 subscription.frequency,
                 today,
             )

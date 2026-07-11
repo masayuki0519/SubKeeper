@@ -4,10 +4,12 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.subkeeper.app.catalog.PendingServiceSelection
+import com.subkeeper.app.data.model.ReminderOffset
 import com.subkeeper.app.data.model.RenewalFrequency
 import com.subkeeper.app.data.model.Subscription
 import com.subkeeper.app.data.model.SubscriptionCategory
 import com.subkeeper.app.data.repository.SubscriptionRepository
+import com.subkeeper.app.domain.date.RenewalDateCalculator
 import com.subkeeper.app.domain.url.WebsiteUrlValidator
 import com.subkeeper.app.notification.NotificationScheduler
 import com.subkeeper.app.ui.navigation.Screen
@@ -54,12 +56,13 @@ class SubscriptionEditViewModel @Inject constructor(
                             id = subscription.id,
                             serviceName = subscription.serviceName,
                             priceText = subscription.price.toString(),
-                            nextRenewalDate = subscription.nextRenewalDate,
+                            contractStartDate = subscription.contractStartDate,
                             frequency = subscription.frequency,
                             memo = subscription.memo,
                             serviceId = subscription.serviceId,
                             websiteUrl = subscription.websiteUrl.orEmpty(),
                             category = subscription.category,
+                            reminderOffsets = subscription.reminderOffsets,
                         )
                     }
                 }
@@ -76,8 +79,8 @@ class SubscriptionEditViewModel @Inject constructor(
         _uiState.update { it.copy(priceText = filtered, priceError = false) }
     }
 
-    fun onDateChange(date: LocalDate) {
-        _uiState.update { it.copy(nextRenewalDate = date) }
+    fun onContractStartDateChange(date: LocalDate) {
+        _uiState.update { it.copy(contractStartDate = date, contractStartDateError = false) }
     }
 
     fun onFrequencyChange(frequency: RenewalFrequency) {
@@ -96,35 +99,48 @@ class SubscriptionEditViewModel @Inject constructor(
         _uiState.update { it.copy(category = category) }
     }
 
+    fun onReminderOffsetToggle(offset: ReminderOffset, selected: Boolean) {
+        _uiState.update {
+            val updated = if (selected) it.reminderOffsets + offset else it.reminderOffsets - offset
+            it.copy(reminderOffsets = updated)
+        }
+    }
+
     fun save(onSaved: () -> Unit) {
         val state = _uiState.value
+        val today = LocalDate.now()
         val nameValid = state.serviceName.isNotBlank()
         val priceValid = state.priceText.toLongOrNull()?.let { it > 0 } == true
         val normalizedUrl = WebsiteUrlValidator.normalize(state.websiteUrl)
         val urlValid = state.websiteUrl.isBlank() || normalizedUrl != null
+        val startDateValid = !state.contractStartDate.isAfter(today)
 
-        if (!nameValid || !priceValid || !urlValid) {
+        if (!nameValid || !priceValid || !urlValid || !startDateValid) {
             _uiState.update {
                 it.copy(
                     serviceNameError = !nameValid,
                     priceError = !priceValid,
                     websiteUrlError = !urlValid,
+                    contractStartDateError = !startDateValid,
                 )
             }
             return
         }
 
         viewModelScope.launch {
+            val nextRenewalDate = RenewalDateCalculator.nextRenewalDate(state.contractStartDate, state.frequency, today)
             val subscription = Subscription(
                 id = state.id ?: 0,
                 serviceName = state.serviceName.trim(),
                 price = state.priceText.toLong(),
-                nextRenewalDate = state.nextRenewalDate,
+                contractStartDate = state.contractStartDate,
+                nextRenewalDate = nextRenewalDate,
                 frequency = state.frequency,
                 memo = state.memo.trim(),
                 serviceId = state.serviceId,
                 websiteUrl = normalizedUrl,
                 category = state.category,
+                reminderOffsets = state.reminderOffsets,
             )
             val saved = if (state.id == null) {
                 subscription.copy(id = repository.add(subscription))

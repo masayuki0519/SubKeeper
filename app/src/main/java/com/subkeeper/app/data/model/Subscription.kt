@@ -10,6 +10,12 @@ data class Subscription(
     val id: Long = 0,
     val serviceName: String,
     val price: Long,
+    /** ユーザーが入力した契約開始日。更新日はこの日付と [frequency] から計算する。 */
+    val contractStartDate: LocalDate,
+    /**
+     * 直近の更新日の計算結果（キャッシュ）。[contractStartDate] と [frequency] から
+     * いつでも再計算できるため、真実のソースは常に契約開始日側にある。
+     */
     val nextRenewalDate: LocalDate,
     val frequency: RenewalFrequency,
     val memo: String = "",
@@ -18,4 +24,5 @@ data class Subscription(
     /** 公式サイトなどのURL。プリセット選択時は自動入力、手入力サービスでも任意設定できる。 */
     val websiteUrl: String? = null,
     val category: SubscriptionCategory = SubscriptionCategory.OTHER,
+    val reminderOffsets: Set<ReminderOffset> = DEFAULT_REMINDER_OFFSETS,
 )

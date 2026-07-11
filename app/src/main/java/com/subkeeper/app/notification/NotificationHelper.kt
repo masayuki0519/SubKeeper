@@ -13,6 +13,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.subkeeper.app.MainActivity
+import com.subkeeper.app.data.model.ReminderOffset
 import com.subkeeper.app.data.model.Subscription
 import com.subkeeper.app.ui.common.toDisplayString
 import com.subkeeper.app.ui.common.toYenLabel
@@ -40,13 +41,13 @@ object NotificationHelper {
         manager.createNotificationChannel(channel)
     }
 
-    fun notifyReminder(context: Context, subscription: Subscription, daysBefore: Int) {
+    fun notifyReminder(context: Context, subscription: Subscription, offset: ReminderOffset) {
         if (!hasNotificationPermission(context)) return
 
         ensureChannel(context)
 
         val title = subscription.serviceName
-        val body = buildBody(subscription, daysBefore)
+        val body = buildBody(subscription, offset)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
@@ -59,17 +60,14 @@ object NotificationHelper {
             .build()
 
         try {
-            NotificationManagerCompat.from(context).notify(notificationId(subscription.id, daysBefore), notification)
+            NotificationManagerCompat.from(context).notify(notificationId(subscription.id, offset), notification)
         } catch (_: SecurityException) {
             // 権限が実行時に取り消された場合など。通知をスキップするだけでクラッシュさせない。
         }
     }
 
-    private fun buildBody(subscription: Subscription, daysBefore: Int): String {
-        val remaining = when (daysBefore) {
-            0 -> "本日更新です"
-            else -> "更新まで残り${daysBefore}日です"
-        }
+    private fun buildBody(subscription: Subscription, offset: ReminderOffset): String {
+        val remaining = "更新まで残り${offset.daysBefore}日です"
         return "更新日: ${subscription.nextRenewalDate.toDisplayString()} / ${subscription.price.toYenLabel()} / $remaining"
     }
 
@@ -98,6 +96,6 @@ object NotificationHelper {
         ) == PackageManager.PERMISSION_GRANTED
     }
 
-    private fun notificationId(subscriptionId: Long, daysBefore: Int): Int =
-        (subscriptionId * 10 + daysBefore).toInt()
+    private fun notificationId(subscriptionId: Long, offset: ReminderOffset): Int =
+        (subscriptionId * 10 + offset.daysBefore).toInt()
 }

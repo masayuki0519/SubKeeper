@@ -29,23 +29,21 @@ object SubscriptionCatalog {
         PresetService("line_music", "LINE MUSIC", "https://music.line.me", SubscriptionCategory.MUSIC),
         PresetService("youtube_music_premium", "YouTube Music Premium", "https://music.youtube.com", SubscriptionCategory.MUSIC),
 
-        // クラウド・ソフトウェア
-        PresetService("icloud_plus", "iCloud+", "https://www.icloud.com", SubscriptionCategory.CLOUD),
-        PresetService("google_one", "Google One", "https://one.google.com", SubscriptionCategory.CLOUD),
-        PresetService("microsoft_365", "Microsoft 365", "https://www.microsoft.com/ja-jp/microsoft-365", SubscriptionCategory.CLOUD),
-        PresetService("adobe_creative_cloud", "Adobe Creative Cloud", "https://www.adobe.com/jp/creativecloud.html", SubscriptionCategory.CLOUD),
-        PresetService("dropbox", "Dropbox", "https://www.dropbox.com", SubscriptionCategory.CLOUD),
-
         // ゲーム
         PresetService("nintendo_switch_online", "Nintendo Switch Online", "https://www.nintendo.com/jp/nintendo-switch-online/index.html", SubscriptionCategory.GAME),
         PresetService("playstation_plus", "PlayStation Plus", "https://store.playstation.com/ja-jp/pages/psplus", SubscriptionCategory.GAME),
         PresetService("xbox_game_pass", "Xbox Game Pass", "https://www.xbox.com/ja-JP/xbox-game-pass", SubscriptionCategory.GAME),
 
-        // その他
+        // その他（クラウド・ソフトウェア系サービスもここに含める）
         PresetService("kindle_unlimited", "Kindle Unlimited", "https://www.amazon.co.jp/kindle-unlimited", SubscriptionCategory.OTHER),
         PresetService("audible", "Audible", "https://www.audible.co.jp", SubscriptionCategory.OTHER),
         PresetService("chatgpt", "ChatGPT", "https://chatgpt.com", SubscriptionCategory.OTHER),
         PresetService("claude", "Claude", "https://claude.ai", SubscriptionCategory.OTHER),
+        PresetService("icloud_plus", "iCloud+", "https://www.icloud.com", SubscriptionCategory.OTHER),
+        PresetService("google_one", "Google One", "https://one.google.com", SubscriptionCategory.OTHER),
+        PresetService("microsoft_365", "Microsoft 365", "https://www.microsoft.com/ja-jp/microsoft-365", SubscriptionCategory.OTHER),
+        PresetService("adobe_creative_cloud", "Adobe Creative Cloud", "https://www.adobe.com/jp/creativecloud.html", SubscriptionCategory.OTHER),
+        PresetService("dropbox", "Dropbox", "https://www.dropbox.com", SubscriptionCategory.OTHER),
     )
 
     fun findById(id: String): PresetService? = services.find { it.id == id }

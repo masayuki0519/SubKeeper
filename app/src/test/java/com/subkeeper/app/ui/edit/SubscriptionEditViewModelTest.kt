@@ -3,6 +3,7 @@ package com.subkeeper.app.ui.edit
 import androidx.lifecycle.SavedStateHandle
 import com.subkeeper.app.catalog.PendingServiceSelection
 import com.subkeeper.app.catalog.PresetService
+import com.subkeeper.app.data.model.ReminderOffset
 import com.subkeeper.app.data.model.RenewalFrequency
 import com.subkeeper.app.data.model.Subscription
 import com.subkeeper.app.data.model.SubscriptionCategory
@@ -57,7 +58,7 @@ class SubscriptionEditViewModelTest {
 
         viewModel.onServiceNameChange("Netflix")
         viewModel.onPriceChange("1500")
-        viewModel.onDateChange(LocalDate.of(2026, 8, 1))
+        viewModel.onContractStartDateChange(LocalDate.now().minusMonths(1))
         viewModel.onFrequencyChange(RenewalFrequency.MONTHLY)
         viewModel.save { saved = true }
         dispatcher.scheduler.advanceUntilIdle()
@@ -98,11 +99,77 @@ class SubscriptionEditViewModelTest {
     }
 
     @Test
+    fun `契約開始日が未来日の場合は保存されずエラーになる`() = runTest(dispatcher) {
+        val (viewModel, repository, _) = newViewModel()
+        var saved = false
+
+        viewModel.onServiceNameChange("Netflix")
+        viewModel.onPriceChange("1500")
+        viewModel.onContractStartDateChange(LocalDate.now().plusDays(1))
+        viewModel.save { saved = true }
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertFalse(saved)
+        assertTrue(repository.current.isEmpty())
+        assertTrue(viewModel.uiState.value.contractStartDateError)
+    }
+
+    @Test
+    fun `契約開始日が今日ちょうどの場合は保存できる`() = runTest(dispatcher) {
+        val (viewModel, repository, _) = newViewModel()
+        var saved = false
+
+        viewModel.onServiceNameChange("Netflix")
+        viewModel.onPriceChange("1500")
+        viewModel.onContractStartDateChange(LocalDate.now())
+        viewModel.save { saved = true }
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(saved)
+        assertEquals(LocalDate.now(), repository.current.first().contractStartDate)
+    }
+
+    @Test
+    fun `契約開始日を変更するとエラーがクリアされる`() = runTest(dispatcher) {
+        val (viewModel, _, _) = newViewModel()
+        viewModel.onServiceNameChange("Netflix")
+        viewModel.onPriceChange("1500")
+        viewModel.onContractStartDateChange(LocalDate.now().plusDays(1))
+        viewModel.save {}
+        dispatcher.scheduler.advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.contractStartDateError)
+
+        viewModel.onContractStartDateChange(LocalDate.now())
+        assertFalse(viewModel.uiState.value.contractStartDateError)
+    }
+
+    @Test
+    fun `契約開始日と更新頻度から次回更新日が自動計算されて保存される`() = runTest(dispatcher) {
+        val (viewModel, repository, _) = newViewModel()
+        var saved = false
+
+        // 月末契約：1月31日起点、毎月更新
+        viewModel.onServiceNameChange("Netflix")
+        viewModel.onPriceChange("1500")
+        viewModel.onContractStartDateChange(LocalDate.of(2026, 1, 31))
+        viewModel.onFrequencyChange(RenewalFrequency.MONTHLY)
+        viewModel.save { saved = true }
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(saved)
+        val stored = repository.current.first()
+        assertEquals(LocalDate.of(2026, 1, 31), stored.contractStartDate)
+        // 保存時点の「今日」以降で最初の更新日が計算される（今日がいつであっても契約開始日自体を下回らない）
+        assertTrue(!stored.nextRenewalDate.isBefore(stored.contractStartDate))
+    }
+
+    @Test
     fun `既存の登録を編集すると更新され通知が再設定される`() = runTest(dispatcher) {
         val existing = Subscription(
             id = 5,
             serviceName = "Spotify",
             price = 980,
+            contractStartDate = LocalDate.of(2026, 7, 1),
             nextRenewalDate = LocalDate.of(2026, 8, 1),
             frequency = RenewalFrequency.MONTHLY,
             memo = "",
@@ -140,14 +207,37 @@ class SubscriptionEditViewModelTest {
     }
 
     @Test
-    fun `手入力サービスも金額と更新日を入力して登録できる`() = runTest(dispatcher) {
+    fun `サービス選択後も金額更新日更新頻度が正常に保存される`() = runTest(dispatcher) {
+        val pending = PendingServiceSelection()
+        pending.setPreset(
+            PresetService("netflix", "Netflix", "https://www.netflix.com", SubscriptionCategory.VIDEO),
+        )
+        val (viewModel, repository, _) = newViewModel(pendingServiceSelection = pending)
+
+        viewModel.onPriceChange("1980")
+        viewModel.onContractStartDateChange(LocalDate.of(2026, 3, 1))
+        viewModel.onFrequencyChange(RenewalFrequency.YEARLY)
+        var saved = false
+        viewModel.save { saved = true }
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(saved)
+        val stored = repository.current.first()
+        assertEquals("netflix", stored.serviceId)
+        assertEquals(1_980L, stored.price)
+        assertEquals(LocalDate.of(2026, 3, 1), stored.contractStartDate)
+        assertEquals(RenewalFrequency.YEARLY, stored.frequency)
+    }
+
+    @Test
+    fun `手入力サービスも金額と契約開始日を入力して登録できる`() = runTest(dispatcher) {
         val pending = PendingServiceSelection()
         pending.setManualEntry()
         val (viewModel, repository, _) = newViewModel(pendingServiceSelection = pending)
 
         viewModel.onServiceNameChange("自宅ジム")
         viewModel.onPriceChange("8000")
-        viewModel.onDateChange(LocalDate.of(2026, 9, 1))
+        viewModel.onContractStartDateChange(LocalDate.of(2026, 6, 1))
         viewModel.onFrequencyChange(RenewalFrequency.MONTHLY)
         var saved = false
         viewModel.save { saved = true }
@@ -159,7 +249,7 @@ class SubscriptionEditViewModelTest {
         assertNull(stored.serviceId)
         assertNull(stored.websiteUrl)
         assertEquals(8_000L, stored.price)
-        assertEquals(LocalDate.of(2026, 9, 1), stored.nextRenewalDate)
+        assertEquals(LocalDate.of(2026, 6, 1), stored.contractStartDate)
         assertEquals(RenewalFrequency.MONTHLY, stored.frequency)
     }
 
@@ -203,5 +293,86 @@ class SubscriptionEditViewModelTest {
 
         assertTrue(saved)
         assertEquals("https://www.netflix.com", repository.current.first().websiteUrl)
+    }
+
+    // --- リマインド通知の選択 ---
+
+    @Test
+    fun `初期状態では前日のみが選択されている`() = runTest(dispatcher) {
+        val (viewModel, _, _) = newViewModel()
+        assertEquals(setOf(ReminderOffset.ONE_DAY_BEFORE), viewModel.uiState.value.reminderOffsets)
+    }
+
+    @Test
+    fun `リマインドを複数選択できる`() = runTest(dispatcher) {
+        val (viewModel, _, _) = newViewModel()
+
+        viewModel.onReminderOffsetToggle(ReminderOffset.ONE_WEEK_BEFORE, true)
+        viewModel.onReminderOffsetToggle(ReminderOffset.THREE_DAYS_BEFORE, true)
+
+        assertEquals(
+            setOf(ReminderOffset.ONE_WEEK_BEFORE, ReminderOffset.THREE_DAYS_BEFORE, ReminderOffset.ONE_DAY_BEFORE),
+            viewModel.uiState.value.reminderOffsets,
+        )
+    }
+
+    @Test
+    fun `選択を解除すると通知一覧から取り除かれる`() = runTest(dispatcher) {
+        val (viewModel, _, _) = newViewModel()
+
+        viewModel.onReminderOffsetToggle(ReminderOffset.ONE_DAY_BEFORE, false)
+
+        assertEquals(emptySet<ReminderOffset>(), viewModel.uiState.value.reminderOffsets)
+    }
+
+    @Test
+    fun `選択したリマインド設定が保存内容に反映される`() = runTest(dispatcher) {
+        val (viewModel, repository, scheduler) = newViewModel()
+        viewModel.onServiceNameChange("Netflix")
+        viewModel.onPriceChange("1500")
+        viewModel.onReminderOffsetToggle(ReminderOffset.ONE_WEEK_BEFORE, true)
+        viewModel.onReminderOffsetToggle(ReminderOffset.ONE_DAY_BEFORE, false)
+
+        var saved = false
+        viewModel.save { saved = true }
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(saved)
+        assertEquals(setOf(ReminderOffset.ONE_WEEK_BEFORE), repository.current.first().reminderOffsets)
+        assertEquals(setOf(ReminderOffset.ONE_WEEK_BEFORE), scheduler.scheduledSubscriptions.first().reminderOffsets)
+    }
+
+    @Test
+    fun `既存登録の編集時に通知選択を変更すると再設定される`() = runTest(dispatcher) {
+        val existing = Subscription(
+            id = 7,
+            serviceName = "Spotify",
+            price = 980,
+            contractStartDate = LocalDate.of(2026, 7, 1),
+            nextRenewalDate = LocalDate.of(2026, 8, 1),
+            frequency = RenewalFrequency.MONTHLY,
+            memo = "",
+            reminderOffsets = setOf(ReminderOffset.ONE_DAY_BEFORE),
+        )
+        val (viewModel, repository, scheduler) = newViewModel(
+            repository = FakeSubscriptionRepository(listOf(existing)),
+            subscriptionId = 7,
+        )
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(setOf(ReminderOffset.ONE_DAY_BEFORE), viewModel.uiState.value.reminderOffsets)
+
+        viewModel.onReminderOffsetToggle(ReminderOffset.THREE_DAYS_BEFORE, true)
+        var saved = false
+        viewModel.save { saved = true }
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(saved)
+        val stored = repository.current.first { it.id == 7L }
+        assertEquals(setOf(ReminderOffset.ONE_DAY_BEFORE, ReminderOffset.THREE_DAYS_BEFORE), stored.reminderOffsets)
+        assertEquals(1, scheduler.scheduledSubscriptions.size)
+        assertEquals(
+            setOf(ReminderOffset.ONE_DAY_BEFORE, ReminderOffset.THREE_DAYS_BEFORE),
+            scheduler.scheduledSubscriptions.first().reminderOffsets,
+        )
     }
 }

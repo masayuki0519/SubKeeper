@@ -1,5 +1,6 @@
 package com.subkeeper.app.ui.list
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Delete
@@ -45,14 +48,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.subkeeper.app.data.model.RenewalFrequency
 import com.subkeeper.app.data.model.Subscription
+import com.subkeeper.app.data.model.SubscriptionCategory
+import com.subkeeper.app.domain.url.WebsiteUrlValidator
 import com.subkeeper.app.ui.common.NotificationPermissionState
 import com.subkeeper.app.ui.common.displayLabel
+import com.subkeeper.app.ui.common.openWebsite
 import com.subkeeper.app.ui.common.rememberNotificationPermissionState
 import com.subkeeper.app.ui.common.toDisplayString
 import com.subkeeper.app.ui.common.toYenLabel
@@ -114,8 +121,10 @@ fun SubscriptionListScreen(
                     SearchAndFilterSection(
                         query = uiState.searchQuery,
                         onQueryChange = viewModel::onSearchQueryChange,
-                        selectedFilter = uiState.frequencyFilter,
-                        onFilterChange = viewModel::onFrequencyFilterChange,
+                        selectedFrequency = uiState.frequencyFilter,
+                        onFrequencyChange = viewModel::onFrequencyFilterChange,
+                        selectedCategory = uiState.categoryFilter,
+                        onCategoryChange = viewModel::onCategoryFilterChange,
                     )
                 }
 
@@ -247,8 +256,10 @@ private fun ThisMonthRow(item: SubscriptionListItemUiState) {
 private fun SearchAndFilterSection(
     query: String,
     onQueryChange: (String) -> Unit,
-    selectedFilter: RenewalFrequency?,
-    onFilterChange: (RenewalFrequency?) -> Unit,
+    selectedFrequency: RenewalFrequency?,
+    onFrequencyChange: (RenewalFrequency?) -> Unit,
+    selectedCategory: SubscriptionCategory?,
+    onCategoryChange: (SubscriptionCategory?) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         OutlinedTextField(
@@ -260,18 +271,37 @@ private fun SearchAndFilterSection(
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(modifier = Modifier.height(8.dp))
-        Row(modifier = Modifier.fillMaxWidth()) {
+        Text("更新頻度で絞り込み", style = MaterialTheme.typography.labelMedium)
+        Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
             FilterChip(
-                selected = selectedFilter == null,
-                onClick = { onFilterChange(null) },
+                selected = selectedFrequency == null,
+                onClick = { onFrequencyChange(null) },
                 label = { Text("すべて") },
                 modifier = Modifier.padding(end = 8.dp),
             )
             RenewalFrequency.entries.forEach { frequency ->
                 FilterChip(
-                    selected = selectedFilter == frequency,
-                    onClick = { onFilterChange(frequency) },
+                    selected = selectedFrequency == frequency,
+                    onClick = { onFrequencyChange(frequency) },
                     label = { Text(frequency.displayLabel()) },
+                    modifier = Modifier.padding(end = 8.dp),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text("カテゴリで絞り込み", style = MaterialTheme.typography.labelMedium)
+        Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+            FilterChip(
+                selected = selectedCategory == null,
+                onClick = { onCategoryChange(null) },
+                label = { Text("すべて") },
+                modifier = Modifier.padding(end = 8.dp),
+            )
+            SubscriptionCategory.entries.forEach { category ->
+                FilterChip(
+                    selected = selectedCategory == category,
+                    onClick = { onCategoryChange(category) },
+                    label = { Text(category.displayLabel()) },
                     modifier = Modifier.padding(end = 8.dp),
                 )
             }
@@ -335,6 +365,20 @@ private fun SubscriptionCard(
                     style = MaterialTheme.typography.labelMedium,
                     color = urgencyColor,
                 )
+            }
+            val context = LocalContext.current
+            val normalizedUrl = remember(item.subscription.websiteUrl) {
+                item.subscription.websiteUrl?.let { WebsiteUrlValidator.normalize(it) }
+            }
+            if (normalizedUrl != null) {
+                IconButton(
+                    onClick = { openWebsite(context, normalizedUrl) },
+                    modifier = Modifier.semantics {
+                        contentDescription = "${item.subscription.serviceName}の公式サイトを開く"
+                    },
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
+                }
             }
             IconButton(
                 onClick = onDeleteClick,

@@ -1,5 +1,6 @@
 package com.subkeeper.app.ui.common
 
+import com.subkeeper.app.data.model.ReminderOffset
 import com.subkeeper.app.data.model.RenewalFrequency
 import com.subkeeper.app.data.model.SubscriptionCategory
 import java.time.Instant
@@ -28,7 +29,12 @@ fun RenewalFrequency.displayLabel(): String = when (this) {
 fun SubscriptionCategory.displayLabel(): String = when (this) {
     SubscriptionCategory.VIDEO -> "動画"
     SubscriptionCategory.MUSIC -> "音楽"
-    SubscriptionCategory.CLOUD -> "クラウド"
     SubscriptionCategory.GAME -> "ゲーム"
     SubscriptionCategory.OTHER -> "その他"
+}
+
+fun ReminderOffset.displayLabel(): String = when (this) {
+    ReminderOffset.ONE_WEEK_BEFORE -> "1週間前"
+    ReminderOffset.THREE_DAYS_BEFORE -> "3日前"
+    ReminderOffset.ONE_DAY_BEFORE -> "前日"
 }

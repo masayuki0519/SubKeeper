@@ -45,6 +45,7 @@ class SubscriptionDaoTest {
         id = id,
         serviceName = name,
         price = 1_000,
+        contractStartDate = date.minusMonths(1),
         nextRenewalDate = date,
         frequency = frequency,
         memo = "",

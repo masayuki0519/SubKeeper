@@ -150,5 +150,70 @@ Phase 1完了報告に対し、初期版の必須機能（通知・支出サマ�
 
 ### Git
 
-2件目のコミット（`feat: add subscription service catalog and website links`）を
-ユーザーの許可のもと作成予定。pushは未実施。
+2件目のコミット（`feat: add subscription service catalog and website links`）を作成
+（commit: `fed4dd7`）。pushは未実施。
+
+## 2026-07-12: 実機確認フィードバックの反映（契約開始日・リマインド選択・一覧UX改善）
+
+実機で動作確認したユーザーからのフィードバックを受け、以下を修正した。
+
+### 1. 「次回更新日」→「契約開始日」入力への変更
+
+- ユーザー入力は「契約開始日」のみとし、次回更新日は契約開始日と更新頻度から
+  自動計算する方式に変更（`SubscriptionEditUiState.previewNextRenewalDate` で
+  保存前にプレビュー表示）
+- 契約開始日が未来日の場合は `contractStartDateError` を立てて保存をブロック。
+  DatePicker自体も `SelectableDates` で未来日を選択不可にした
+- `RenewalDateCalculator` を全面書き換え。直前の計算結果に `plusMonths()` を
+  繰り返す方式（compounding）から、契約開始日を基準に毎回サイクル数を独立計算する
+  方式に変更。これにより「1/30起点の毎月更新が2月に28日へ補正された後、3月には
+  30日に復帰する」という仕様を満たせるようになった（旧方式では28日に固定され続けて
+  いた）。実際の挙動は `javac`/`java` で事前検証してからテストの期待値を確定させた
+- Room Migration v2→v3: `contractStartDate` を安全に補完する方法がないため、
+  ユーザーに確認のうえ `subscriptions` テーブルを再作成し既存データ（実機の
+  テスト登録分）を破棄する方針を採用（本アプリは未リリースのため許容）
+
+### 2. リマインド通知の選択式化
+
+- 固定の「3日前・2日前・1日前・当日」を廃止し、`ReminderOffset`
+  （1週間前/3日前/前日）から複数選択できるチェックボックスに変更。
+  当日通知は行わない
+- 初期値は前日のみON
+- `ReminderWorker` は通知表示のみを行う単純な処理に簡素化。更新日経過後の
+  次回更新日再計算・再スケジュールは日次の `ReconciliationWorker` に一本化した
+
+### 3. カテゴリの見直しと表示修正
+
+- 「クラウド」カテゴリを廃止し、動画/音楽/ゲーム/その他の4種類に整理
+  （iCloud+, Google One, Microsoft 365, Adobe Creative Cloud, Dropbox は「その他」へ）
+- カテゴリ・更新頻度のFilterChip行が画面幅を超えると文字が見切れる問題を
+  `Modifier.horizontalScroll()` で解消（登録編集画面・一覧画面の両方に適用）
+
+### 4. 一覧画面の機能追加
+
+- 各カードから直接「公式サイトを開く」を実行できるボタンを追加
+  （カードタップによる編集遷移とは独立したIconButtonのため競合しない）
+- カテゴリによる絞り込みを追加し、既存の更新頻度絞り込み・検索と併用できるようにした
+
+### つまずいた点・発見したバグ
+
+- `openWebsite()` のテストを書く過程で、`Context.startActivity()` が
+  Activity以外のContext（Application Context等）から呼ばれると
+  `FLAG_ACTIVITY_NEW_TASK` 不足で `AndroidRuntimeException` を投げる実バグを発見。
+  `ActivityNotFoundException` の catch では拾えない例外だったため、
+  `Intent` に `FLAG_ACTIVITY_NEW_TASK` を常時付与する防御的修正を行った
+- Robolectricのデフォルト挙動では `Context.startActivity()` は
+  `PackageManager` の解決可否を検証せず常に成功記録するため、
+  「URLを開けるアプリが無い場合」のテストは `ContextWrapper` で
+  `ActivityNotFoundException` を意図的に投げさせる方式に変更した
+
+### ビルド・テスト結果
+
+- `assembleDebug`: BUILD SUCCESSFUL
+- `testDebugUnitTest`: 104 tests, 0 failures
+- `lintDebug`: BUILD SUCCESSFUL, Error 0 / Warning 63
+
+### Git
+
+3件目のコミット（`feat: improve renewal setup reminders and list actions`）を作成予定。
+pushは未実施。

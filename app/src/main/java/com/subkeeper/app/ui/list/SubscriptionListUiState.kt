@@ -2,6 +2,7 @@ package com.subkeeper.app.ui.list
 
 import com.subkeeper.app.data.model.RenewalFrequency
 import com.subkeeper.app.data.model.Subscription
+import com.subkeeper.app.data.model.SubscriptionCategory
 
 enum class RenewalUrgency {
     URGENT,
@@ -28,5 +29,6 @@ data class SubscriptionListUiState(
     val summary: SubscriptionSummaryUiState = SubscriptionSummaryUiState(),
     val searchQuery: String = "",
     val frequencyFilter: RenewalFrequency? = null,
+    val categoryFilter: SubscriptionCategory? = null,
     val hasAnySubscription: Boolean = false,
 )
