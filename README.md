@@ -5,7 +5,9 @@
 
 ## アプリ概要
 
-- サブスクリプション（サービス名・金額・次回更新日・更新頻度・メモ）を登録・編集・削除
+- サブスクリプション（サービス名・金額・次回更新日・更新頻度・メモ・公式サイトURL）を登録・編集・削除
+- Netflix、Spotifyなど有名サービスをカタログから選択して登録（名称・URLを自動入力）、または手入力
+- 登録画面から公式サイトをワンタップで開く（外部ブラウザ／対応アプリ）
 - 更新日の3日前・2日前・1日前・当日にリマインド通知（WorkManager）
 - 次回更新日が近い順の一覧表示、月額・年額換算の支出サマリー、今月の更新予定
 - サービス名検索・更新頻度による絞り込み
@@ -67,15 +69,22 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"    # Git Bashの�
 - 今月の更新予定一覧
 - サービス名検索、更新頻度による絞り込み
 
+### サービスカタログ・公式サイト連携
+- 動画/音楽/クラウド/ゲーム/その他 計25件のプリセットサービス（`SubscriptionCatalog`、単一情報源で管理）
+- サービス選択画面（検索・カテゴリ絞り込み・「その他を手入力」導線）
+- 「公式サイトを開く」ボタン（`Intent.ACTION_VIEW`、httpsのみ、URLなし/開けるアプリなしでもクラッシュしない）
+- Room Migration（v1→v2）で `serviceId` / `websiteUrl` / `category` を追加し既存データを保持
+
 ### その他
 - ライトモード／ダークモード対応（Material3 動的カラー）
-- Room DAOテスト、ViewModelテスト、通知スケジューラ・Workerのテストを含む計52ユニットテスト
+- Room DAO/Migrationテスト、ViewModelテスト、通知スケジューラ・Worker・カタログのテストを含む計79ユニットテスト
 
 ## 今後の予定
 
 - Phase 4: アクセシビリティレビュー、UI微調整、総合テスト、リリース前確認
-- 将来拡張候補（初期版未実装）: 通知カスタマイズ、カテゴリ分け、複数通貨、CSV入出力、
+- 将来拡張候補（初期版未実装）: 通知カスタマイズ、複数通貨、CSV入出力、
   Google Driveバックアップ、カレンダー連携、ホームウィジェット、支払い履歴、並べ替え、
-  アプリ内課金、複数端末同期など（詳細は [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)）
+  アプリ内課金、複数端末同期、サービスロゴ表示（商標・ブランドガイドライン確認後）など
+  （詳細は [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)）
 
 詳細は [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)、[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)、[docs/DECISIONS.md](docs/DECISIONS.md)、[docs/TEST_PLAN.md](docs/TEST_PLAN.md)、[docs/DEV_LOG.md](docs/DEV_LOG.md) を参照してください。

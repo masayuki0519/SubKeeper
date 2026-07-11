@@ -13,4 +13,9 @@ data class Subscription(
     val nextRenewalDate: LocalDate,
     val frequency: RenewalFrequency,
     val memo: String = "",
+    /** プリセットカタログから選択した場合の [com.subkeeper.app.catalog.PresetService.id]。手入力の場合は null。 */
+    val serviceId: String? = null,
+    /** 公式サイトなどのURL。プリセット選択時は自動入力、手入力サービスでも任意設定できる。 */
+    val websiteUrl: String? = null,
+    val category: SubscriptionCategory = SubscriptionCategory.OTHER,
 )

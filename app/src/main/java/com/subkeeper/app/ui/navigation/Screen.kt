@@ -2,6 +2,7 @@ package com.subkeeper.app.ui.navigation
 
 object Screen {
     const val LIST = "subscription_list"
+    const val SELECT_SERVICE = "select_service"
     const val EDIT_ARG_ID = "id"
     const val EDIT_ROUTE = "subscription_edit?$EDIT_ARG_ID={$EDIT_ARG_ID}"
     const val NEW_SUBSCRIPTION_ID = -1L

@@ -3,9 +3,12 @@ package com.subkeeper.app.ui.edit
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.subkeeper.app.catalog.PendingServiceSelection
 import com.subkeeper.app.data.model.RenewalFrequency
 import com.subkeeper.app.data.model.Subscription
+import com.subkeeper.app.data.model.SubscriptionCategory
 import com.subkeeper.app.data.repository.SubscriptionRepository
+import com.subkeeper.app.domain.url.WebsiteUrlValidator
 import com.subkeeper.app.notification.NotificationScheduler
 import com.subkeeper.app.ui.navigation.Screen
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -21,6 +24,7 @@ import kotlinx.coroutines.launch
 class SubscriptionEditViewModel @Inject constructor(
     private val repository: SubscriptionRepository,
     private val notificationScheduler: NotificationScheduler,
+    private val pendingServiceSelection: PendingServiceSelection,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -31,9 +35,20 @@ class SubscriptionEditViewModel @Inject constructor(
     val uiState: StateFlow<SubscriptionEditUiState> = _uiState.asStateFlow()
 
     init {
-        subscriptionId?.let { id ->
+        if (subscriptionId == null) {
+            pendingServiceSelection.consume()?.let { preset ->
+                _uiState.update {
+                    it.copy(
+                        serviceName = preset.displayName,
+                        websiteUrl = preset.websiteUrl,
+                        serviceId = preset.id,
+                        category = preset.category,
+                    )
+                }
+            }
+        } else {
             viewModelScope.launch {
-                repository.getById(id)?.let { subscription ->
+                repository.getById(subscriptionId)?.let { subscription ->
                     _uiState.update {
                         it.copy(
                             id = subscription.id,
@@ -42,6 +57,9 @@ class SubscriptionEditViewModel @Inject constructor(
                             nextRenewalDate = subscription.nextRenewalDate,
                             frequency = subscription.frequency,
                             memo = subscription.memo,
+                            serviceId = subscription.serviceId,
+                            websiteUrl = subscription.websiteUrl.orEmpty(),
+                            category = subscription.category,
                         )
                     }
                 }
@@ -70,12 +88,29 @@ class SubscriptionEditViewModel @Inject constructor(
         _uiState.update { it.copy(memo = value) }
     }
 
+    fun onWebsiteUrlChange(value: String) {
+        _uiState.update { it.copy(websiteUrl = value, websiteUrlError = false) }
+    }
+
+    fun onCategoryChange(category: SubscriptionCategory) {
+        _uiState.update { it.copy(category = category) }
+    }
+
     fun save(onSaved: () -> Unit) {
         val state = _uiState.value
         val nameValid = state.serviceName.isNotBlank()
         val priceValid = state.priceText.toLongOrNull()?.let { it > 0 } == true
-        if (!nameValid || !priceValid) {
-            _uiState.update { it.copy(serviceNameError = !nameValid, priceError = !priceValid) }
+        val normalizedUrl = WebsiteUrlValidator.normalize(state.websiteUrl)
+        val urlValid = state.websiteUrl.isBlank() || normalizedUrl != null
+
+        if (!nameValid || !priceValid || !urlValid) {
+            _uiState.update {
+                it.copy(
+                    serviceNameError = !nameValid,
+                    priceError = !priceValid,
+                    websiteUrlError = !urlValid,
+                )
+            }
             return
         }
 
@@ -87,6 +122,9 @@ class SubscriptionEditViewModel @Inject constructor(
                 nextRenewalDate = state.nextRenewalDate,
                 frequency = state.frequency,
                 memo = state.memo.trim(),
+                serviceId = state.serviceId,
+                websiteUrl = normalizedUrl,
+                category = state.category,
             )
             val saved = if (state.id == null) {
                 subscription.copy(id = repository.add(subscription))

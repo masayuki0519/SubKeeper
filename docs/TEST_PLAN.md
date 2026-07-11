@@ -1,7 +1,7 @@
 # テスト計画
 
 実行方法: `./gradlew testDebugUnitTest`（全て Robolectric 対応のローカルユニットテストとして実行可能。エミュレータ不要）
-現在の結果: 52件全て成功、Error 0件。
+現在の結果: 79件全て成功、Error 0件。
 
 ## 更新日計算（`RenewalDateCalculatorTest`, 17ケース）
 
@@ -58,13 +58,44 @@
 - 登録が0件の場合 `hasAnySubscription` が false になる
 - 削除時の連動動作（上記「通知」セクションと重複するため詳細は割愛）
 
+## サービスカタログ
+
+### URL検証（`WebsiteUrlValidatorTest`, 7ケース）
+- 空文字/空白はnull（未設定）として扱う
+- httpsのURLはそのまま、httpのURLはhttpsに読み替える
+- スキーム省略時はhttpsを補う、前後の空白は無視する
+- ホストを持たない不正な入力・ドットを含まないホストはnullとして拒否する
+
+### カタログ（`SubscriptionCatalogTest`, 6ケース）
+- サービス一覧のid重複がないこと、全サービスがhttpsのURLを持つこと
+- カテゴリ絞り込み、名前の部分一致検索（大小文字区別なし）、該当なし、id検索
+
+### 選択結果の橋渡し（`PendingServiceSelectionTest`, 4ケース）
+- setPreset→consumeで同じ内容が取得できる
+- consume後は状態がクリアされる／未設定ならnull
+- 手入力選択時はconsumeがnullを返す
+
+### サービス選択画面ViewModel（`ServiceSelectionViewModelTest`, 4ケース、Turbineを使用）
+- 検索クエリ・カテゴリでの絞り込み
+- プリセット選択/手入力選択がPendingServiceSelectionに正しく反映される
+
+### 登録画面ViewModelへのカタログ統合（`SubscriptionEditViewModelTest`, 追加6ケース）
+- プリセット選択時にサービス名・URL・serviceId・カテゴリが画面状態へ反映される
+- 手入力サービスも金額・更新日・更新頻度を入力して登録できる（serviceId/websiteUrlはnull）
+- URL未入力でも保存できる、不正なURLは保存されずエラーになる
+- スキーム省略のURLはhttpsに正規化されて保存される
+
+### Room Migration（`AppDatabaseMigrationTest`, 1ケース、MigrationTestHelper）
+- v1で作成したデータがMIGRATION_1_2適用後も保持される
+- 新規カラム（category）が既定値'OTHER'で初期化され、serviceId/websiteUrlはnullになる
+
 ## 静的解析
 
-`./gradlew lintDebug` をPhase毎に実行。現在 Error 0件、Warning 63件
+`./gradlew lintDebug` を都度実行。現在 Error 0件、Warning 63件
 （大半はライブラリの新バージョン提案。詳細は `app/build/reports/lint-results-debug.html`）。
 
 ## Phase 4で追加予定
 
-- Compose UIテスト（`ui-test-junit4`は導入済み。空状態/削除ダイアログ/検索絞り込みの
-  操作フローなど）
+- Compose UIテスト（`ui-test-junit4`は導入済み。空状態/削除ダイアログ/検索絞り込み/
+  サービス選択の操作フローなど）
 - アクセシビリティの手動確認（TalkBack、コントラスト、タップ領域）

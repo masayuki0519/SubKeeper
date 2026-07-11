@@ -4,17 +4,20 @@
 
 ```
 ui/            Compose画面 + ViewModel（画面ごとにUiStateを保持）
-  common/      画面横断の表示整形・権限状態などの小さなユーティリティ
+  common/      画面横断の表示整形・権限状態・URL起動などの小さなユーティリティ
   list/        一覧画面（検索・絞り込み・サマリー・今月の更新予定を含む）
-  edit/        登録・編集画面
+  edit/        登録・編集画面（カテゴリ・公式サイトURL・「公式サイトを開く」を含む）
+  select/      サービス選択画面（カタログ検索・カテゴリ絞り込み・手入力導線）
   navigation/  ルーティングとディープリンク定義
 domain/        UIにもRoomにも依存しない純粋ロジック
   date/        更新日計算・リマインド日程計算
   money/       金額換算（月額・年額）
+  url/         公式サイトURLの正規化・検証
 data/
-  model/       ドメインモデル（Subscription, RenewalFrequency）
-  local/       Room（Entity, Dao, Database, TypeConverters）
+  model/       ドメインモデル（Subscription, RenewalFrequency, SubscriptionCategory）
+  local/       Room（Entity, Dao, Database, TypeConverters, Migration）
   repository/  Repositoryインターフェースと実装
+catalog/       プリセットサービスカタログと画面間の選択結果の橋渡し
 notification/  通知の作成・表示・スケジューリング（WorkManager）
 di/            Hiltモジュール
 ```
@@ -67,10 +70,27 @@ WorkManagerを用いて実装している。理由は [DECISIONS.md](DECISIONS.m
   (`subkeeper://subscription_edit?id={id}`) を使い、`MainActivity` が
   `onNewIntent` / 起動時 `Intent` の両方を `NavController.handleDeepLink()` に渡す
 
+## サービスカタログ
+
+- `catalog/PresetService`: プリセット1件を表すデータ（id, 表示名, URL, カテゴリ）
+- `catalog/SubscriptionCatalog`: プリセット一覧の唯一の管理場所（Single Source of Truth）。
+  サービス名・URLをこれ以外のコードに重複して書かない。`search(query, category)` で
+  検索・絞り込みを行う
+- `catalog/PendingServiceSelection`: サービス選択画面 → 登録画面へ選択結果を橋渡しする
+  `@Singleton` の保持クラス。日本語を含む値をNavigation Composeの引数（URLエンコード）に
+  載せる複雑さを避けるため、単発の受け渡し専用として導入した。`consume()` で一度読み取ると
+  クリアされる
+- `domain/url/WebsiteUrlValidator`: ユーザー入力URLを正規化する純粋ロジック。スキーム省略は
+  `https://` を補い、`http://` は `https://` に読み替える。ホストを持たない不正な入力は
+  `null` を返し、保存をブロックする
+- `ui/common/openWebsite()`: `Intent.ACTION_VIEW` を使い外部ブラウザ/対応アプリでURLを開く。
+  `ActivityNotFoundException` を捕捉しクラッシュさせない。アプリ内WebViewは使用しない
+
 ## テスト方針
 
 - `domain` 層: 純粋なJUnitテスト（Android依存なし）
-- `data.local`（DAO）、`notification`（WorkManagerスケジューラ・Worker・通知表示）:
-  Robolectricを用いたローカルユニットテスト（in-memory Room, WorkManagerTestInitHelper）
+- `data.local`（DAO・Migration）、`notification`（WorkManagerスケジューラ・Worker・通知表示）:
+  Robolectricを用いたローカルユニットテスト（in-memory Room, WorkManagerTestInitHelper,
+  MigrationTestHelper）
 - `ui` の ViewModel: `FakeSubscriptionRepository` / `FakeNotificationScheduler`
   （`testutil` パッケージ）に差し替えたユニットテスト。Flowの検証には Turbine を使用

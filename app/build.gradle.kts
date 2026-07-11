@@ -55,6 +55,14 @@ android {
             isReturnDefaultValues = true
         }
     }
+
+    sourceSets {
+        // Robolectricのローカルユニットテストは mergeDebugAssets の出力を参照するため、
+        // MigrationTestHelper用にエクスポートしたRoomスキーマをdebugのassetsとして含める。
+        getByName("debug") {
+            assets.srcDirs("$projectDir/schemas")
+        }
+    }
 }
 
 ksp {

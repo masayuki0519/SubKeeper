@@ -13,6 +13,7 @@ import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import com.subkeeper.app.ui.edit.SubscriptionEditScreen
 import com.subkeeper.app.ui.list.SubscriptionListScreen
+import com.subkeeper.app.ui.select.ServiceSelectionScreen
 
 @Composable
 fun SubKeeperNavHost(navController: NavHostController) {
@@ -25,8 +26,18 @@ fun SubKeeperNavHost(navController: NavHostController) {
     NavHost(navController = navController, startDestination = Screen.LIST) {
         composable(Screen.LIST) {
             SubscriptionListScreen(
-                onAddClick = { navController.navigate(Screen.editRoute()) },
+                onAddClick = { navController.navigate(Screen.SELECT_SERVICE) },
                 onItemClick = { id -> navController.navigate(Screen.editRoute(id)) },
+            )
+        }
+        composable(Screen.SELECT_SERVICE) {
+            ServiceSelectionScreen(
+                onBackClick = { navController.popBackStack() },
+                onServiceChosen = {
+                    navController.navigate(Screen.editRoute()) {
+                        popUpTo(Screen.SELECT_SERVICE) { inclusive = true }
+                    }
+                },
             )
         }
         composable(

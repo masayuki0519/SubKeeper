@@ -4,6 +4,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.subkeeper.app.data.model.RenewalFrequency
 import com.subkeeper.app.data.model.Subscription
+import com.subkeeper.app.data.model.SubscriptionCategory
 import java.time.LocalDate
 
 @Entity(tableName = "subscriptions")
@@ -15,6 +16,9 @@ data class SubscriptionEntity(
     val nextRenewalDate: LocalDate,
     val frequency: RenewalFrequency,
     val memo: String,
+    val serviceId: String? = null,
+    val websiteUrl: String? = null,
+    val category: SubscriptionCategory = SubscriptionCategory.OTHER,
 )
 
 fun SubscriptionEntity.toDomain(): Subscription = Subscription(
@@ -24,6 +28,9 @@ fun SubscriptionEntity.toDomain(): Subscription = Subscription(
     nextRenewalDate = nextRenewalDate,
     frequency = frequency,
     memo = memo,
+    serviceId = serviceId,
+    websiteUrl = websiteUrl,
+    category = category,
 )
 
 fun Subscription.toEntity(): SubscriptionEntity = SubscriptionEntity(
@@ -33,4 +40,7 @@ fun Subscription.toEntity(): SubscriptionEntity = SubscriptionEntity(
     nextRenewalDate = nextRenewalDate,
     frequency = frequency,
     memo = memo,
+    serviceId = serviceId,
+    websiteUrl = websiteUrl,
+    category = category,
 )

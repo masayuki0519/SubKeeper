@@ -100,3 +100,55 @@ Phase 1完了報告に対し、初期版の必須機能（通知・支出サマ�
 ### Git
 
 コミットはユーザーの許可を得るまで実施していない。
+
+## 2026-07-12: Git初期化・初回コミット、サービスカタログ機能を実施
+
+### Git初期化と初回コミット
+
+- ビルド/テスト/lint、機密情報（password/api_key/secret/token）、署名ファイル
+  （.jks/.keystore）の有無を確認し、問題なし
+- `.gitignore` を整理（local.properties, .gradle/, .kotlin/, app/build/, APK/AAB,
+  keystore関連, OS/エディタ一時ファイルを除外）
+- `git init` 後、Phase 1〜3の全成果物を最初のコミットとして保存
+  （commit: `feat: build initial subscription management app`）
+
+### 有名サブスクからの選択登録・公式サイトを開く機能
+
+1. データモデル拡張: `Subscription` / `SubscriptionEntity` に `serviceId` /
+   `websiteUrl` / `category`（`SubscriptionCategory` enum）を追加。
+   Room を version 1→2 へ上げ、`MIGRATION_1_2` で既存データを保持したまま
+   新規カラムを追加（category は既定値 'OTHER'）
+2. プリセットサービスカタログ（`catalog/SubscriptionCatalog`）を実装。
+   動画/音楽/クラウド/ゲーム/その他 計25サービスをコード内の単一リストで管理し、
+   公式サイトのURLを実装時点でWeb検索して確認（Hulu Japan, U-NEXT, ABEMA,
+   LINE MUSIC, Amazon Music, Nintendo Switch Online, PlayStation Plus,
+   Xbox Game Pass, Kindle Unlimited, Audibleなど）
+3. サービス選択画面（`ui/select/ServiceSelectionScreen`）を実装。検索・カテゴリ絞り込み・
+   「その他のサービスを手入力」導線を用意
+4. 画面間の選択結果の受け渡しに `catalog/PendingServiceSelection`（Singleton）を導入し、
+   Navigation Compose引数へ日本語文字列を載せる複雑さを回避
+5. `domain/url/WebsiteUrlValidator` を実装し、ユーザー入力URLの正規化・検証
+   （スキーム省略はhttps補完、httpはhttpsへ読み替え、不正な入力はnullでブロック）
+6. 「公式サイトを開く」ボタンを編集画面に追加。`Intent.ACTION_VIEW` +
+   `ActivityNotFoundException` 捕捉でクラッシュを防止。アプリ内WebViewは未使用
+7. テストを追加: `WebsiteUrlValidatorTest`(7), `SubscriptionCatalogTest`(6),
+   `PendingServiceSelectionTest`(4), `ServiceSelectionViewModelTest`(4),
+   `SubscriptionEditViewModelTest`への追加(6), `AppDatabaseMigrationTest`(1)
+
+### つまずいた点
+
+- Room `MigrationTestHelper` 用にエクスポート済みスキーマを `android.sourceSets["test"]`
+  の assets として登録したが、RobolectricのローカルユニットテストはAGPが生成する
+  `android_merged_assets`（`mergeDebugAssets` の出力）しか見ないため見つからなかった。
+  `sourceSets["debug"]` の assets に変更して解決（詳細は docs/DECISIONS.md）
+
+### ビルド・テスト結果
+
+- `assembleDebug`: BUILD SUCCESSFUL
+- `testDebugUnitTest`: 79 tests, 0 failures
+- `lintDebug`: BUILD SUCCESSFUL, Error 0 / Warning 63
+
+### Git
+
+2件目のコミット（`feat: add subscription service catalog and website links`）を
+ユーザーの許可のもと作成予定。pushは未実施。
