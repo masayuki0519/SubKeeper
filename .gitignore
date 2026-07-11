@@ -1,0 +1,39 @@
+# Gradle
+.gradle/
+/build/
+app/build/
+app/release/
+app/debug/
+*.hprof
+
+# Kotlin daemon / compiler cache
+.kotlin/
+
+# Local configuration (machine-specific SDK path)
+local.properties
+
+# Android Studio / IntelliJ
+*.iml
+.idea/
+.navigation/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Signing / secrets — never commit keystores or credentials
+*.jks
+*.keystore
+keystore.properties
+*.keystore.properties
+
+# Build outputs
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+*~

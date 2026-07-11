@@ -1,0 +1,76 @@
+# アーキテクチャ
+
+## 全体構成（MVVM）
+
+```
+ui/            Compose画面 + ViewModel（画面ごとにUiStateを保持）
+  common/      画面横断の表示整形・権限状態などの小さなユーティリティ
+  list/        一覧画面（検索・絞り込み・サマリー・今月の更新予定を含む）
+  edit/        登録・編集画面
+  navigation/  ルーティングとディープリンク定義
+domain/        UIにもRoomにも依存しない純粋ロジック
+  date/        更新日計算・リマインド日程計算
+  money/       金額換算（月額・年額）
+data/
+  model/       ドメインモデル（Subscription, RenewalFrequency）
+  local/       Room（Entity, Dao, Database, TypeConverters）
+  repository/  Repositoryインターフェースと実装
+notification/  通知の作成・表示・スケジューリング（WorkManager）
+di/            Hiltモジュール
+```
+
+依存の方向は `ui -> data.repository -> data.local`、`ui -> domain`、
+`ui -> notification -> data.repository` のみで、UIやRepositoryがRoomのEntityや
+WorkManagerを直接扱わないよう、インターフェース（`SubscriptionRepository` /
+`NotificationScheduler`）越しにアクセスする構成にしている。
+`data/model/Subscription` というドメインモデルとRoomの `SubscriptionEntity` も
+分離している（`toDomain()` / `toEntity()`）。
+
+初期規模に対して過剰な抽象化（UseCase層の追加など）は避け、ViewModelが
+RepositoryとNotificationSchedulerを直接呼び出す構成にしている。
+
+## パッケージ構成の意図
+
+- `domain/date/RenewalDateCalculator`, `domain/date/ReminderPlanner`,
+  `domain/money/AmountConverter`: いずれもAndroidに依存しない `object`。通常のJUnitだけで
+  テストでき、Robolectric等を必要としない
+- `data/local/Converters`: `java.time.LocalDate` をRoomのエポック日数(Long)に変換する
+  `TypeConverter`。`LocalDate` はタイムゾーンを持たないため、端末のタイムゾーンが
+  変わっても更新日の意味がずれない
+- `RenewalFrequency` はRoomの標準の列挙型サポートにより追加のTypeConverterなしで
+  文字列として永続化される
+- `notification/NotificationScheduler`（インターフェース）と
+  `WorkManagerNotificationScheduler`（実装）を分離し、ViewModelやWorkerがWorkManagerの
+  APIに直接依存しないようにしている
+
+## 日付計算
+
+`minSdk = 26` のため `java.time.LocalDate` をデスシュガリングなしでそのまま利用できる。
+`LocalDate.plusMonths()` は存在しない日付を自動的にその月の最終日へ補正する仕様を持つため、
+月末補正のロジックを自前で実装する必要がない。詳細は [DECISIONS.md](DECISIONS.md) を参照。
+
+## 通知
+
+WorkManagerを用いて実装している。理由は [DECISIONS.md](DECISIONS.md) を参照。
+
+- `NotificationHelper`: 通知チャンネルの作成、通知の組み立てと表示。権限が無い場合は
+  何もせず戻る（クラッシュさせない）
+- `ReminderWorker`（HiltWorker）: 1件のリマインドを表示する。更新日当日(daysBefore=0)の
+  通知後は次回更新日を計算してRepositoryを更新し、次サイクル分を再スケジュールする
+- `ReconciliationWorker`（HiltWorker, 日次PeriodicWork）: 全サブスクリプションの
+  次回更新日とリマインドを再計算・再スケジュールする。端末の日付/タイムゾーン変更や、
+  何らかの理由で個々のリマインドが発火しなかった場合の保険として機能する
+- `WorkManagerNotificationScheduler`: サブスクリプションIDごとの一意なタグ
+  (`subscription_{id}`) で全リマインドを管理し、`scheduleReminders()` は必ず
+  既存分を解除してから再設定するため、編集時も重複や取りこぼしが起きない
+- 通知タップ時の画面遷移は Navigation Compose のディープリンク
+  (`subkeeper://subscription_edit?id={id}`) を使い、`MainActivity` が
+  `onNewIntent` / 起動時 `Intent` の両方を `NavController.handleDeepLink()` に渡す
+
+## テスト方針
+
+- `domain` 層: 純粋なJUnitテスト（Android依存なし）
+- `data.local`（DAO）、`notification`（WorkManagerスケジューラ・Worker・通知表示）:
+  Robolectricを用いたローカルユニットテスト（in-memory Room, WorkManagerTestInitHelper）
+- `ui` の ViewModel: `FakeSubscriptionRepository` / `FakeNotificationScheduler`
+  （`testutil` パッケージ）に差し替えたユニットテスト。Flowの検証には Turbine を使用
