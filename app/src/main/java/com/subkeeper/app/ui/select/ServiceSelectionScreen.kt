@@ -18,7 +18,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.subkeeper.app.catalog.PresetService
 import com.subkeeper.app.data.model.SubscriptionCategory
+import com.subkeeper.app.ui.common.SingleLineFilterChipRow
 import com.subkeeper.app.ui.common.displayLabel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -81,22 +81,12 @@ fun ServiceSelectionScreen(
             }
 
             item(key = "category_filter") {
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    FilterChip(
-                        selected = uiState.categoryFilter == null,
-                        onClick = { viewModel.onCategoryFilterChange(null) },
-                        label = { Text("すべて") },
-                        modifier = Modifier.padding(end = 8.dp),
-                    )
-                    SubscriptionCategory.entries.forEach { category ->
-                        FilterChip(
-                            selected = uiState.categoryFilter == category,
-                            onClick = { viewModel.onCategoryFilterChange(category) },
-                            label = { Text(category.displayLabel()) },
-                            modifier = Modifier.padding(end = 8.dp),
-                        )
-                    }
-                }
+                SingleLineFilterChipRow(
+                    options = SubscriptionCategory.entries,
+                    selectedOption = uiState.categoryFilter,
+                    onOptionSelected = viewModel::onCategoryFilterChange,
+                    optionLabel = { it.displayLabel() },
+                )
             }
 
             item(key = "manual_entry") {

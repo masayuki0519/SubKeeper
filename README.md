@@ -81,7 +81,7 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"    # Git Bashの�
 ### その他
 - ライトモード／ダークモード対応（Material3 動的カラー）
 - Room DAO/Migrationテスト、ViewModelテスト、Compose UIテスト、通知スケジューラ・
-  Worker・カタログのテストを含む計112ユニットテスト
+  Worker・カタログのテストを含む計119ユニットテスト
 
 ## 今後の予定
 

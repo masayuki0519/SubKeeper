@@ -272,4 +272,49 @@ TEST_PLAN.mdに実機確認チェックリスト（TalkBack、コントラスト
 ### Git
 
 Phase 4の変更（Compose UIテスト追加、toggleable修正、WorkManagerテストのflaky修正、
-ドキュメント更新）はユーザーの指示を確認のうえコミットする。
+ドキュメント更新）をコミット（commit: `55ca05b`）。pushは未実施。
+
+## 2026-07-12: 実機確認で見つかったUI不具合の修正（縦スクロール・チップ1段表示）
+
+### 1. 登録・編集画面が縦スクロールできず保存ボタンに到達できない
+
+原因は `SubscriptionEditScreen` のルート `Column` にスクロール修飾子が
+一切付いていなかったこと（単純な実装漏れ）。`Column + Modifier.verticalScroll()`
+＋ `imePadding()` を追加し、保存ボタンの後に固定余白（24dp）も追加した。
+`LazyColumn`化は項目数が固定で仮想化の恩恵が無く変更量も大きいため採用しなかった。
+`Scaffold`は既定で`WindowInsets.systemBars`を`innerPadding`に含むため、
+`navigationBarsPadding()`の追加は二重パディングになるとして見送った。
+
+修正前のコードに対して実際に`performScrollTo()`が失敗することを確認したうえで
+テストを追加した（一時的に修正を戻して失敗を確認 → 修正を戻して成功を確認、
+という手順でテストの有効性を検証済み）。
+
+### 2. カテゴリ「その他」の2段表示
+
+`ServiceSelectionScreen`のカテゴリ絞り込み行だけ`Modifier.horizontalScroll()`が
+付いていなかったことが判明（一覧画面・登録編集画面は前回のセッションで対応済み
+だったが、この画面は対応漏れだった）。これが実機での2段表示の主要因と考えられる。
+
+`ui/common/SingleLineFilterChipRow`という共通コンポーネントを新設し、
+`horizontalScroll` + `maxLines=1` + `softWrap=false`を常時適用したうえで、
+登録・編集画面／一覧画面の絞り込み／サービス選択画面のカテゴリ絞り込みの
+3箇所すべてをこの共通コンポーネントに置き換えた（重複実装の解消も兼ねる）。
+
+### つまずいた点
+
+- Robolectricのテキストレイアウトは実機のICUベースの改行処理と完全には一致せず、
+  テスト環境では極端に幅を狭めても実際の2行折り返しを再現できなかった
+  （対照実験用に横スクロール・maxLines無しの素朴なRowを同条件で描画してみても
+  折り返らなかった）。そのため「その他」の2段表示という症状そのものをテストで
+  再現・保証することはできず、TEST_PLAN.mdにその制約を明記し、最終確認は
+  実機確認チェックリストに委ねることにした
+
+### ビルド・テスト結果
+
+- `assembleDebug`: BUILD SUCCESSFUL
+- `testDebugUnitTest`: 119 tests, 0 failures
+- `lintDebug`: BUILD SUCCESSFUL, Error 0 / Warning 63
+
+### Git
+
+この変更はユーザーの指示を確認のうえコミットする。

@@ -1,16 +1,17 @@
 package com.subkeeper.app.ui.edit
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CalendarToday
@@ -20,7 +21,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +51,7 @@ import com.subkeeper.app.data.model.ReminderOffset
 import com.subkeeper.app.data.model.RenewalFrequency
 import com.subkeeper.app.data.model.SubscriptionCategory
 import com.subkeeper.app.domain.url.WebsiteUrlValidator
+import com.subkeeper.app.ui.common.SingleLineFilterChipRow
 import com.subkeeper.app.ui.common.displayLabel
 import com.subkeeper.app.ui.common.openWebsite
 import com.subkeeper.app.ui.common.toDisplayString
@@ -88,6 +89,8 @@ fun SubscriptionEditScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .imePadding()
                 .padding(16.dp),
         ) {
             OutlinedTextField(
@@ -139,16 +142,13 @@ fun SubscriptionEditScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             Text("更新頻度")
-            Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                RenewalFrequency.entries.forEach { frequency ->
-                    FilterChip(
-                        selected = uiState.frequency == frequency,
-                        onClick = { viewModel.onFrequencyChange(frequency) },
-                        label = { Text(frequency.displayLabel()) },
-                        modifier = Modifier.padding(end = 8.dp),
-                    )
-                }
-            }
+            SingleLineFilterChipRow(
+                options = RenewalFrequency.entries,
+                selectedOption = uiState.frequency,
+                onOptionSelected = { it?.let(viewModel::onFrequencyChange) },
+                optionLabel = { it.displayLabel() },
+                allOptionLabel = null,
+            )
 
             if (!uiState.contractStartDateError) {
                 Spacer(modifier = Modifier.height(4.dp))
@@ -187,16 +187,13 @@ fun SubscriptionEditScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             Text("カテゴリ")
-            Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                SubscriptionCategory.entries.forEach { category ->
-                    FilterChip(
-                        selected = uiState.category == category,
-                        onClick = { viewModel.onCategoryChange(category) },
-                        label = { Text(category.displayLabel()) },
-                        modifier = Modifier.padding(end = 8.dp),
-                    )
-                }
-            }
+            SingleLineFilterChipRow(
+                options = SubscriptionCategory.entries,
+                selectedOption = uiState.category,
+                onOptionSelected = { it?.let(viewModel::onCategoryChange) },
+                optionLabel = { it.displayLabel() },
+                allOptionLabel = null,
+            )
 
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -244,6 +241,10 @@ fun SubscriptionEditScreen(
             ) {
                 Text("保存")
             }
+
+            // IME非表示時やナビゲーションバーとの間に余裕を持たせ、スクロール後も
+            // 保存ボタンが画面端に張り付かないようにする。
+            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 

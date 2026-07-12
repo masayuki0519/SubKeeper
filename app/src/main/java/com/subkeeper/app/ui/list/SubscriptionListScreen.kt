@@ -1,6 +1,5 @@
 package com.subkeeper.app.ui.list
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
@@ -30,7 +28,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,6 +55,7 @@ import com.subkeeper.app.data.model.Subscription
 import com.subkeeper.app.data.model.SubscriptionCategory
 import com.subkeeper.app.domain.url.WebsiteUrlValidator
 import com.subkeeper.app.ui.common.NotificationPermissionState
+import com.subkeeper.app.ui.common.SingleLineFilterChipRow
 import com.subkeeper.app.ui.common.displayLabel
 import com.subkeeper.app.ui.common.openWebsite
 import com.subkeeper.app.ui.common.rememberNotificationPermissionState
@@ -272,40 +270,20 @@ private fun SearchAndFilterSection(
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text("更新頻度で絞り込み", style = MaterialTheme.typography.labelMedium)
-        Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
-            FilterChip(
-                selected = selectedFrequency == null,
-                onClick = { onFrequencyChange(null) },
-                label = { Text("すべて") },
-                modifier = Modifier.padding(end = 8.dp),
-            )
-            RenewalFrequency.entries.forEach { frequency ->
-                FilterChip(
-                    selected = selectedFrequency == frequency,
-                    onClick = { onFrequencyChange(frequency) },
-                    label = { Text(frequency.displayLabel()) },
-                    modifier = Modifier.padding(end = 8.dp),
-                )
-            }
-        }
+        SingleLineFilterChipRow(
+            options = RenewalFrequency.entries,
+            selectedOption = selectedFrequency,
+            onOptionSelected = onFrequencyChange,
+            optionLabel = { it.displayLabel() },
+        )
         Spacer(modifier = Modifier.height(8.dp))
         Text("カテゴリで絞り込み", style = MaterialTheme.typography.labelMedium)
-        Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
-            FilterChip(
-                selected = selectedCategory == null,
-                onClick = { onCategoryChange(null) },
-                label = { Text("すべて") },
-                modifier = Modifier.padding(end = 8.dp),
-            )
-            SubscriptionCategory.entries.forEach { category ->
-                FilterChip(
-                    selected = selectedCategory == category,
-                    onClick = { onCategoryChange(category) },
-                    label = { Text(category.displayLabel()) },
-                    modifier = Modifier.padding(end = 8.dp),
-                )
-            }
-        }
+        SingleLineFilterChipRow(
+            options = SubscriptionCategory.entries,
+            selectedOption = selectedCategory,
+            onOptionSelected = onCategoryChange,
+            optionLabel = { it.displayLabel() },
+        )
     }
 }
 

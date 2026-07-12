@@ -5,6 +5,55 @@
 `com.subkeeper.app` を採用。ユーザーに3案（`com.subkeeper.app` / `dev.subkeeper.mobile` /
 `io.github.<user>.subkeeper`）を提示し、シンプルさを理由に選定された。
 
+## 登録・編集画面のスクロール：Column + verticalScroll + imePadding
+
+実機で、入力項目が画面に収まらず縦スクロールもできないため保存ボタンを押せない
+不具合が報告された。原因は `SubscriptionEditScreen` のルート `Column` に
+スクロール修飾子が一切付いていなかったこと（単純な実装漏れ）。
+
+`LazyColumn` への置き換えではなく `Column + Modifier.verticalScroll()` を選んだ理由:
+- フォームの項目数は固定（十数個）で、スクロール仮想化によるメリットが無い
+- `LazyColumn`化は各項目を `item { }` で包む必要があり、既存コードへの変更量が
+  大きく、デザインを崩すリスクも上がる
+- `Column + verticalScroll` は最小差分で確実に修正でき、他画面（一覧のLazyColumn等）
+  との一貫性も損なわない
+
+修飾子の順序は `.padding(innerPadding).verticalScroll(rememberScrollState()).imePadding().padding(16.dp)`
+とした。`Scaffold` は既定で `WindowInsets.systemBars` を `innerPadding` に含めるため
+（`enableEdgeToEdge()` 環境でもナビゲーションバー分は自動的に確保される）、
+`navigationBarsPadding()` を別途重ねると二重パディングになるため使用していない。
+`imePadding()` を `verticalScroll()` の後に置くことで、キーボード表示時にスクロール
+可能領域の下端に追加の余白が生まれ、保存ボタンまでスクロールして到達できるようになる。
+保存ボタンの後にも固定の余白（24dp）を追加し、スクロール後もボタンが画面端に
+張り付かないようにした。
+
+この修正がないと `SemanticsNodeInteraction.performScrollTo()` が保存ボタンへ
+スクロールできず失敗することをテストで確認済み（`SubscriptionEditScreenTest`）。
+
+## カテゴリ・更新頻度チップの1段表示：SingleLineFilterChipRow に共通化
+
+実機で「その他」カテゴリのFilterChipが2段表示になる不具合が報告された。
+以下の対策を `ui/common/SingleLineFilterChipRow` という共通コンポーネントにまとめ、
+登録・編集画面／一覧画面の絞り込み／サービス選択画面のカテゴリ絞り込みの
+3箇所すべてに適用した（重複実装を避け、将来同種のチップを追加する場合も
+自動的に対策が効くようにするため）。
+
+- `Modifier.horizontalScroll(rememberScrollState())` を常に使用し、チップの合計幅が
+  画面幅を超えても折り返さず横スクロールできるようにする
+- チップのラベル `Text` に `maxLines = 1` と `softWrap = false` を明示し、
+  何らかの理由で幅が制約された場合でも折り返さず単一行を維持する
+  （日本語ラベルはスペースを含まないため、わずかな幅制約でも文字の途中で
+  折り返ってしまい、英語の単語区切り折り返しよりも不自然に見える）
+- 監査の結果、`ServiceSelectionScreen` のカテゴリ絞り込み行だけ
+  `Modifier.horizontalScroll()` が付与されていなかったことが判明した
+  （一覧画面・登録編集画面は前回のセッションで既に対応済みだったが、
+  この画面は対応漏れだった）。これが実機での2段表示の主要因と考えられる
+
+なお、Robolectricのテキストレイアウトは実機のICUベースの改行処理と完全には
+一致せず、テスト環境では極端に幅を狭めても実際の2行折り返しを再現できなかった
+（ホストのフォント計測が実機と異なるための既知の制約）。そのため、この修正の
+最終的な視覚確認は実機で行う必要がある（docs/TEST_PLAN.md の実機確認チェックリスト）。
+
 ## 日付計算：契約開始日を基準にサイクルごと独立計算する（java.time.LocalDate を利用）
 
 - `minSdk = 26`（Android 8.0）とすることで、`java.time.*` をコアライブラリの
