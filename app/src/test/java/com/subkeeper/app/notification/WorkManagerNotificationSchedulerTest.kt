@@ -52,9 +52,15 @@ class WorkManagerNotificationSchedulerTest {
         scheduler = WorkManagerNotificationScheduler(workManager)
     }
 
+    /**
+     * テストの実行時刻によっては通知時刻(9:00)を過ぎているため、
+     * SynchronousExecutor が遅延0のWorkを即時実行しSUCCEEDEDへ遷移させることがある。
+     * そのため「スケジュールされたか」は ENQUEUED に限定せず、CANCELLED（解除済み）
+     * ではない件数で判定し、実行時刻に依存しないテストにする。
+     */
     private fun enqueuedCount(subscriptionId: Long): Int =
         workManager.getWorkInfosByTag("subscription_$subscriptionId").get()
-            .count { it.state == WorkInfo.State.ENQUEUED }
+            .count { it.state != WorkInfo.State.CANCELLED }
 
     @Test
     fun `初期値の前日のみ選択した場合は1件のWorkが設定される`() {

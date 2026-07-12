@@ -215,5 +215,61 @@ Phase 1完了報告に対し、初期版の必須機能（通知・支出サマ�
 
 ### Git
 
-3件目のコミット（`feat: improve renewal setup reminders and list actions`）を作成予定。
-pushは未実施。
+3件目のコミット（`feat: improve renewal setup reminders and list actions`）を作成
+（commit: `cb26ab2`）。pushは未実施。
+
+## 2026-07-12: Phase 4（Compose UIテスト・アクセシビリティレビュー）
+
+### Compose UIテスト
+
+- `androidx.compose.ui:ui-test-junit4` / `ui-test-manifest` を `testImplementation`
+  にも追加し、Robolectric上でCompose UIテストが実行できることを確認
+  （実機・エミュレータ不要）。ViewModelはHiltを経由せず直接コンストラクタで生成し、
+  `SubscriptionListScreen(viewModel = ...)` のように明示的に渡すことでHiltのテスト用
+  セットアップ（カスタムApplication/Runner）を用意せずに済ませた
+- `SubscriptionListScreenTest`（5ケース）、`SubscriptionEditScreenTest`（3ケース）を追加
+
+### テスト作成中に判明した問題と対応
+
+- `Card(onClick = ...)` でラップされた子要素はデフォルトでセマンティクスが
+  マージされるため、カード内部のボタン等を検索するテストでは
+  `useUnmergedTree = true` が必要だった
+- `Dispatchers.setMain()` を呼ばない場合、`viewModelScope` のFlow更新が
+  ComposeのwaitForIdle()だけでは反映されず、`shadowOf(Looper.getMainLooper()).idle()`
+  を併用する必要があった
+- `LazyColumn` は仮想化されるため、Robolectricの既定の画面高さでは検証したい
+  アイテムがビューポート外になり見つからないことがあった。`@Config(qualifiers = ...)`
+  でテスト用のウィンドウ高さを広げて解決した
+- リマインドのチェックボックス行で、ラベル文字列部分をタップしても選択が
+  切り替わらない実際のタップ領域不足を発見（`Checkbox`本体の小さな四角のみ反応）。
+  `Modifier.toggleable(role = Role.Checkbox)` を行全体に付与して修正した
+  （アプリ本体のバグ修正。Phase 4の副産物）
+- `WorkManagerNotificationSchedulerTest` の1ケースが、通知時刻9:00をまたぐ時間帯に
+  実行すると `SynchronousExecutor` が遅延0のWorkを即時実行し `ENQUEUED` → `SUCCEEDED`
+  に遷移してしまい失敗する時刻依存のflakinessを発見。判定を「`CANCELLED`でない件数」
+  に変更し、実行時刻に依存しないテストへ修正した
+
+### アクセシビリティレビュー
+
+実機が無いためTalkBackでの実地確認はできないが、コードレビューで以下を確認した
+（詳細はdocs/TEST_PLAN.md）。
+
+- アイコンのみの操作要素は一貫して「Icon側はcontentDescription=null、親に
+  Modifier.semanticsで説明を付与」というパターンになっている
+- 更新緊急度は色・アイコン形状・テキストの3つで表現しており色だけに依存していない
+- 文字サイズは全て`.sp`を使用、ハードコードされたColor(0x...)はColor.kt以外に存在しない
+- 軽微な指摘: 日付選択アイコンのcontentDescriptionの付与位置が他画面と不統一（低優先度）
+
+TEST_PLAN.mdに実機確認チェックリスト（TalkBack、コントラスト目視、通知の実機動作、
+再起動後の維持など）とリリース前の残課題一覧を追加した。
+
+### ビルド・テスト結果
+
+- `assembleDebug`: BUILD SUCCESSFUL
+- `testDebugUnitTest`: 112 tests, 0 failures
+- `lintDebug`: BUILD SUCCESSFUL, Error 0 / Warning 63
+
+### Git
+
+Phase 4の変更（Compose UIテスト追加、toggleable修正、WorkManagerテストのflaky修正、
+ドキュメント更新）はユーザーの指示を確認のうえコミットする。

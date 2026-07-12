@@ -80,11 +80,14 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"    # Git Bashの�
 
 ### その他
 - ライトモード／ダークモード対応（Material3 動的カラー）
-- Room DAO/Migrationテスト、ViewModelテスト、通知スケジューラ・Worker・カタログのテストを含む計104ユニットテスト
+- Room DAO/Migrationテスト、ViewModelテスト、Compose UIテスト、通知スケジューラ・
+  Worker・カタログのテストを含む計112ユニットテスト
 
 ## 今後の予定
 
-- Phase 4: Compose UIテスト、アクセシビリティレビュー、総合テスト、リリース前確認
+- Phase 4完了項目: Compose UIテスト、コードレビューによるアクセシビリティ確認
+- Phase 4残課題: 実機でのTalkBack確認、通知の実機動作確認、リリース署名設定など
+  （詳細は [docs/TEST_PLAN.md](docs/TEST_PLAN.md) の「実機確認チェックリスト」「リリース前の残課題」）
 - 将来拡張候補（初期版未実装）: 通知タイミングのさらなるカスタマイズ、複数通貨、CSV入出力、
   Google Driveバックアップ、カレンダー連携、ホームウィジェット、支払い履歴、並べ替え、
   アプリ内課金、複数端末同期、サービスロゴ表示（商標・ブランドガイドライン確認後）など
