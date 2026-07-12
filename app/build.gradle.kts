@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -5,6 +7,22 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
 }
+
+// AdMob本番ID等の秘密値は local.properties（gitignore対象）または環境変数から読み込む。
+// コードへ直書きせず、未設定でもビルドが失敗しないようにするための小さなヘルパー。
+val localProperties = Properties().apply {
+    val localFile = rootProject.file("local.properties")
+    if (localFile.exists()) {
+        localFile.inputStream().use { load(it) }
+    }
+}
+fun secretProperty(key: String): String? =
+    (localProperties.getProperty(key) ?: System.getenv(key))?.takeIf { it.isNotBlank() }
+
+// Googleが公式に配布しているテスト用ID。秘密情報ではないため直書きで問題ない。
+// https://developers.google.com/admob/android/test-ads
+val admobTestAppId = "ca-app-pub-3940256099942544~3347511713"
+val admobTestBannerUnitId = "ca-app-pub-3940256099942544/9214589741"
 
 android {
     namespace = "com.subkeeper.app"
@@ -18,10 +36,31 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // AndroidManifest.xml の com.google.android.gms.ads.APPLICATION_ID meta-data 用。
+        // releaseでADMOB_APP_IDが未設定の場合もGoogleのテストIDにフォールバックし、
+        // manifestのプレースホルダ解決自体は常に成功する（広告表示可否はADS_ENABLEDで制御）。
+        manifestPlaceholders["admobAppId"] = admobTestAppId
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "ADMOB_BANNER_UNIT_ID", "\"$admobTestBannerUnitId\"")
+            buildConfigField("boolean", "ADS_ENABLED", "true")
+        }
         release {
+            val releaseAppId = secretProperty("ADMOB_APP_ID")
+            val releaseBannerUnitId = secretProperty("ADMOB_BANNER_UNIT_ID")
+            val hasRealAdIds = releaseAppId != null && releaseBannerUnitId != null
+
+            if (releaseAppId != null) {
+                manifestPlaceholders["admobAppId"] = releaseAppId
+            }
+            buildConfigField("String", "ADMOB_BANNER_UNIT_ID", "\"${releaseBannerUnitId ?: admobTestBannerUnitId}\"")
+            // 本番のApp ID/バナー広告ユニットIDが両方揃っていない場合は広告自体を無効化する
+            // （テストIDのまま実運用へ出さないための安全側デフォルト）。
+            buildConfigField("boolean", "ADS_ENABLED", "$hasRealAdIds")
+
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -41,6 +80,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {
@@ -107,6 +147,8 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
 
     implementation(libs.androidx.datastore.preferences)
+
+    implementation(libs.play.services.ads)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

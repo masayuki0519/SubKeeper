@@ -54,6 +54,7 @@ import com.subkeeper.app.data.model.RenewalFrequency
 import com.subkeeper.app.data.model.Subscription
 import com.subkeeper.app.data.model.SubscriptionCategory
 import com.subkeeper.app.domain.url.WebsiteUrlValidator
+import com.subkeeper.app.ui.ads.HomeBannerAd
 import com.subkeeper.app.ui.common.NotificationPermissionState
 import com.subkeeper.app.ui.common.SingleLineFilterChipRow
 import com.subkeeper.app.ui.common.displayLabel
@@ -78,6 +79,7 @@ fun SubscriptionListScreen(
         topBar = {
             TopAppBar(title = { Text("SubKeeper") })
         },
+        bottomBar = { HomeBannerAd() },
         floatingActionButton = {
             FloatingActionButton(
                 onClick = onAddClick,

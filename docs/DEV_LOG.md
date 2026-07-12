@@ -467,3 +467,47 @@ JSON化の要否について調査し、docs/DECISIONS.mdに方針を記録し�
 ### Git
 
 この変更はユーザーの指示を確認のうえコミットする。
+
+## 2026-07-12: Google Play公開準備 Phase A/B（アイコン・広告）
+
+実機確認で問題が無かったとの報告を受け、Google Play公開に向けた準備を開始した。
+表示名は正式に「SubKeeper」に統一（既存のstrings.xml/AndroidManifest.xmlは
+既に「SubKeeper」だったため変更不要）。
+
+### アプリアイコン
+
+既存のノート型カード＋チェック行のアイコンを発展させ、右下に循環矢印の
+小バッジを追加した案を採用（他2案との比較・採用理由はdocs/DECISIONS.md参照）。
+Android 13+のテーマアイコン（モノクローム）にも対応した
+（`ic_launcher_monochrome.xml` を追加し、adaptive-icon XMLに`<monochrome>`要素を追加）。
+
+### 広告（AdMob バナー）
+
+ホーム画面下部に固定表示するアンカー型アダプティブバナーのみを実装。
+全画面広告・起動広告・リワード広告は一切使用しない。
+
+- `com.google.android.gms:play-services-ads` を導入。公式クイックスタート記載の
+  最新版25.4.0はKotlin 2.3系でコンパイルされておりプロジェクトのKotlin 2.1.20と
+  非互換だったため、23.6.0へ固定した（詳細はDECISIONS.md）
+- `ui/ads/HomeBannerAd.kt`: `SubscriptionListScreen`の`Scaffold.bottomBar`にのみ
+  設置。読み込み失敗時はComposable自体を非表示にし空白を残さない。
+  `AndroidView`の`onRelease`で`AdView.destroy()`を呼びライフサイクルに追従させる
+- Debug/Releaseの広告ID分離: Debugは常にGoogle公式テストID。Releaseは
+  `local.properties`/環境変数から`ADMOB_APP_ID`/`ADMOB_BANNER_UNIT_ID`を読み込み、
+  両方揃っていない場合は`BuildConfig.ADS_ENABLED=false`で広告自体を無効化する
+  （テストIDのまま実運用に出ることも、未設定でReleaseビルドが失敗することもない）
+- `SubKeeperApplication.onCreate()`で`MobileAds.initialize()`を
+  `Dispatchers.Default`上から呼び出し、起動をブロックしないようにした
+- `BuildConfigAdsTest`を追加し、Debugビルドの広告設定が常にGoogle公式テストIDの
+  ままであることを回帰テストとして固定した
+
+### ビルド・テスト結果
+
+- `assembleDebug`: BUILD SUCCESSFUL
+- `testDebugUnitTest`: 182 tests, 0 failures
+- `lintDebug`: BUILD SUCCESSFUL, Error 0 / Warning 67（play-services-adsのバージョン
+  提案が1件増えた以外は既存と同じ傾向）
+
+### Git
+
+この変更はユーザーの指示を確認のうえコミットする。

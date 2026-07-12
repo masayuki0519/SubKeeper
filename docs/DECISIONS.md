@@ -469,3 +469,94 @@ Migrationは不要と判断した（v4のまま）。これは「カテゴリenu
   取得したJSON文字列を渡すだけでよい）という設計上の含みは持たせてある
 
 この方針は [REQUIREMENTS.md](REQUIREMENTS.md) の「将来的な拡張を想定する機能」にも記載した。
+
+## アプリアイコン：既存デザインの発展形を採用
+
+Google Play公開に向けてアプリアイコンを整備するにあたり、3案を比較検討した。
+
+1. **案A（採用）**: 既存のノート型カード＋チェック行のデザインをそのまま活かし、
+   右下に循環矢印の小さなバッジを追加した発展形
+2. **案B**: 2枚重なるカードで「複数のサブスクを管理する」ことを表現し、右上に
+   循環矢印を配置
+3. **案C**: チェック行を丸印にし、外周に大きな循環矢印を配置
+
+正方形・円形・角丸四角の3種のランチャーマスクで見え方を比較した結果、案Cは
+循環矢印が外周に大きく出るため円形マスクで欠けやすく、小サイズでの視認性に
+懸念があった。案Bは2枚のカードの境界が小サイズで潰れやすいと判断した。
+案Aは前バージョンからの視覚的連続性を保ちつつ、「メモ・登録項目」と
+「更新」という2つの要素を1つのバッジで簡潔に表現できるため採用した。
+
+- 通貨記号・文字・「SubKeeper」のロゴタイプは使用しない（小サイズでの可読性、
+  および将来の表示名変更に対する耐性のため）
+- 他社サービスのロゴ・商標は使用していない
+- Android 13+のテーマアイコン（Material You）に対応する
+  `ic_launcher_monochrome.xml` を追加し、`mipmap-anydpi-v26/ic_launcher.xml`
+  （および `_round.xml`）に `<monochrome>` 要素を追加した。`minSdk` が26
+  （Adaptive Icon対応の最小バージョンと一致）のため、per-density（`mipmap-hdpi`等）
+  のレガシーPNGアイコンは不要で、`mipmap-anydpi-v26` のベクター定義のみで
+  全対応バージョンをカバーできる
+
+## 広告方針：ホーム画面下部の固定バナー1枠のみ、AdMob SDK導入
+
+本アプリはポートフォリオ・名刺代わりとしても使う想定のため、広告収益より
+操作性と信頼感を優先する方針とした。
+
+- **表示形式**: ホーム画面（一覧画面）の `Scaffold` の `bottomBar` に固定した
+  アンカー型アダプティブバナー（`AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize`）
+  を1画面につき1枠のみ設置。全画面インタースティシャル・起動広告・リワード広告は
+  一切使用しない
+- **表示範囲**: `HomeBannerAd()` の呼び出し箇所を一覧画面（`SubscriptionListScreen`）
+  の1箇所のみに限定することで、登録・編集・サービス選択画面には構造的に
+  広告が表示されない（他画面に組み込む余地自体がないため、表示漏れの心配がない）
+- **操作性への配慮**: `Scaffold.bottomBar` として配置することで、Material3の
+  Scaffoldが自動的にFABの位置をバナー分だけ上に逃がし、`LazyColumn` の
+  `innerPadding` にもバナー分の余白が自動的に反映されるため、一覧の最終項目や
+  追加ボタンがバナーに隠れることはない。バナーは `Surface`（`tonalElevation`付き）
+  で軽く区切り、コンテンツとの誤タップを避けている
+- **読み込み失敗時の挙動**: `AdListener.onAdFailedToLoad` を受けて `isFailed` を
+  trueにし、Composable全体を非表示にする（`AndroidView` 自体を組成しない）ことで
+  大きな空白を残さない
+- **ライフサイクル管理**: `AndroidView` の `onRelease` コールバックで
+  `AdView.destroy()` を呼び、画面回転・画面離脱時のメモリリークを防ぐ
+
+### AdMob SDK: play-services-ads は 25.4.0 ではなく 23.6.0 を採用
+
+公式クイックスタートで案内されている最新版 `com.google.android.gms:play-services-ads:25.4.0`
+を導入したところ、`kspDebugKotlin` が
+`Module was compiled with an incompatible version of Kotlin. The binary version of
+its metadata is 2.3.0, expected version is 2.1.0` で失敗した。25.4.0は内部で
+Kotlin 2.3系でコンパイルされたモジュールを含んでおり、本プロジェクトの
+Kotlin 2.1.20ツールチェーンと非互換だった。Compose Compiler PluginやKSPの
+バージョンもKotlinバージョンと密結合しているため、プロジェクト全体のKotlin
+バージョンを上げるのはリスクが大きいと判断し、代わりにKotlin 2.1系と
+互換性のある `23.6.0` へ固定した。将来的にプロジェクトのKotlinバージョンを
+上げるタイミングで、play-services-adsも最新版へ追従することを検討する。
+
+### Debug/Releaseの広告ID管理
+
+- **Debug**: 常にGoogleが公式に配布しているテストID
+  （App ID: `ca-app-pub-3940256099942544~3347511713`、
+  バナー広告ユニットID: `ca-app-pub-3940256099942544/9214589741`）を使用する。
+  これらは秘密情報ではなく公式ドキュメントで公開されている値のため、
+  `app/build.gradle.kts` に直書きしている
+- **Release**: `local.properties`（gitignore対象）または環境変数から
+  `ADMOB_APP_ID` / `ADMOB_BANNER_UNIT_ID` を読み込む。両方揃っている場合のみ
+  実際の値をmanifestPlaceholders・BuildConfigへ反映し、`BuildConfig.ADS_ENABLED`
+  をtrueにする。どちらか一方でも欠けている場合は、
+  `AndroidManifest.xml` のmeta-data解決自体は失敗させない（GoogleのテストID
+  にフォールバックする）が、`ADS_ENABLED` をfalseにしてアプリ側で広告の
+  読み込み・表示を一切行わないようにする。これにより「本番IDが未設定のまま
+  Releaseビルドがそもそも失敗する」ことも「テストIDのまま実運用に出てしまう」
+  こともない、安全側のデフォルトを実現している
+- 広告IDはKotlinコードへ直書きせず、`BuildConfig.ADMOB_BANNER_UNIT_ID` /
+  マニフェストの `${admobAppId}` プレースホルダ経由でのみ参照する
+- `BuildConfigAdsTest`（`testDebugUnitTest` で実行）で、Debugビルドの
+  広告設定が常にGoogle公式テストIDのままであることを回帰テストとして固定している
+
+### MobileAds SDKの初期化
+
+`SubKeeperApplication.onCreate()` 内で、`BuildConfig.ADS_ENABLED` がtrueの場合のみ
+`MobileAds.initialize()` を呼び出す。`MobileAds.initialize()` 自体は非同期処理だが、
+初回呼び出し時のディスクI/O等でアプリ起動を少しでも遅らせないよう、
+`Dispatchers.Default` 上のコルーチンから呼び出す形にした（フォアグラウンドの
+起動シーケンスをブロックしない）。

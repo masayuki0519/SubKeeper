@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android 13+ のテーマアイコン（Material You）用モノクローム版。
+    システムが単色でティントするため、fillColor/strokeColorの実際の色は
+    無視される（慣例的に黒を指定）。カード本体は塗りつぶすと内部の
+    チェック行・バッジが同化してしまうため、輪郭線（stroke）のみで表現する。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- カード本体の輪郭 -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#000000"
+        android:strokeWidth="4"
+        android:pathData="M30,34 h48 a6,6 0 0 1 6,6 v42 a6,6 0 0 1 -6,6 h-48 a6,6 0 0 1 -6,-6 v-42 a6,6 0 0 1 6,-6 z" />
+    <!-- リング穴（2つ） -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M40,28 a4,4 0 0 1 4,4 v8 a4,4 0 0 1 -8,0 v-8 a4,4 0 0 1 4,-4 z
+                           M68,28 a4,4 0 0 1 4,4 v8 a4,4 0 0 1 -8,0 v-8 a4,4 0 0 1 4,-4 z" />
+    <!-- 登録項目のチェック行（3本） -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M40,60 h18 a2,2 0 0 1 0,4 h-18 a2,2 0 0 1 0,-4 z
+                           M40,70 h28 a2,2 0 0 1 0,4 h-28 a2,2 0 0 1 0,-4 z
+                           M40,80 h12 a2,2 0 0 1 0,4 h-12 a2,2 0 0 1 0,-4 z" />
+    <!-- 右下：更新（循環）を示す小バッジ -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M63,72 A7,7 0 1 1 70,79 L70,76.4 A4.4,4.4 0 1 0 65.6,72 Z
+                           M61,71 L63,67 L67,69 Z" />
+</vector>

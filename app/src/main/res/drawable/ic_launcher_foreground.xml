@@ -4,19 +4,35 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- メモ帳／カード本体 -->
     <path
         android:fillColor="#FFFFFF"
         android:pathData="M30,34 h48 a6,6 0 0 1 6,6 v42 a6,6 0 0 1 -6,6 h-48 a6,6 0 0 1 -6,-6 v-42 a6,6 0 0 1 6,-6 z" />
+    <!-- 上部の綴じ部分 -->
     <path
         android:fillColor="@color/ic_launcher_background"
         android:pathData="M30,34 h48 a6,6 0 0 1 6,6 v10 h-60 v-10 a6,6 0 0 1 6,-6 z" />
+    <!-- リング穴（2つ） -->
     <path
         android:fillColor="#FFFFFF"
         android:pathData="M40,28 a4,4 0 0 1 4,4 v8 a4,4 0 0 1 -8,0 v-8 a4,4 0 0 1 4,-4 z" />
     <path
         android:fillColor="#FFFFFF"
         android:pathData="M68,28 a4,4 0 0 1 4,4 v8 a4,4 0 0 1 -8,0 v-8 a4,4 0 0 1 4,-4 z" />
+    <!-- 登録項目のチェック行（3本） -->
     <path
         android:fillColor="@color/ic_launcher_background"
-        android:pathData="M46,64 h8 v8 h-8 z M62,64 h8 v8 h-8 z M46,78 h8 v8 h-8 z" />
+        android:pathData="M40,60 h18 a2,2 0 0 1 0,4 h-18 a2,2 0 0 1 0,-4 z
+                           M40,70 h28 a2,2 0 0 1 0,4 h-28 a2,2 0 0 1 0,-4 z
+                           M40,80 h12 a2,2 0 0 1 0,4 h-12 a2,2 0 0 1 0,-4 z" />
+    <!-- 右下：更新（循環）を示す小バッジ -->
+    <path
+        android:fillColor="@color/ic_launcher_background"
+        android:pathData="M55,72 A15,15 0 1 1 85,72 A15,15 0 1 1 55,72 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M63,72 A7,7 0 1 1 70,79 L70,76.4 A4.4,4.4 0 1 0 65.6,72 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M61,71 L63,67 L67,69 Z" />
 </vector>
