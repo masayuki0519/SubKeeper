@@ -97,7 +97,7 @@ Google公式情報（2026年7月確認、[出典1](https://support.google.com/go
 
 ## 7. ビルド・検証結果
 
-実行日: 2026-07-12。`keystore.properties` は未作成（署名鍵未作成）のため、
+実行日: 2026-07-12（最終更新）。`keystore.properties` は未作成（署名鍵未作成）のため、
 Releaseビルドはすべて**非署名**で生成・検証している。
 
 | コマンド | 結果 | 備考 |
@@ -109,38 +109,36 @@ Releaseビルドはすべて**非署名**で生成・検証している。
   Room・Hilt・DataStore・WorkManager・Compose・AdMob各ライブラリのconsumer
   ProGuardルールのみでR8が成功。追加のkeepルールは不要だった |
 | `bundleRelease` | ✅ SUCCESS | 生成物・SHA-256は下記参照 |
-| `lintRelease` | ✅ SUCCESS | |
-| `testReleaseUnitTest` | ⚠️ 182 tests, **23 failures**（すべて構造的な理由による既知の失敗。詳細は次項） | |
+| `lintRelease` | ✅ SUCCESS, Error 0 / Warning 46 | |
+| `testReleaseUnitTest` | ✅ **158 tests, 0 failures**（100%成功） | 詳細は次項 |
 
-### testReleaseUnitTestの23件の失敗について（アプリのバグではない）
+### testReleaseUnitTestの構成整理（Debug専用テストの分離）
 
-失敗はすべて以下の2パターンのいずれかで、**アプリのロジックや今回の変更に
-起因する不具合ではない**ことを確認済み。
+前回、`testReleaseUnitTest`は182件中23件が失敗していた。原因を分類したところ、
+すべて次の6クラス（計24件）に起因しており、いずれも「テストが検証している
+ロジック自体」ではなく「テストを実行する手段」がReleaseバリアントの構成上
+そもそも利用できないことによるものだった。
 
-1. **Compose UIテスト19件**（`SubscriptionEditScreenTest`, `SubscriptionListScreenTest`,
-   `ServiceSelectionScreenTest`, `SingleLineFilterChipRowTest`）:
-   Compose UIテストが依存する`androidx.compose.ui:ui-test-manifest`・
-   `ui-tooling`は`debugImplementation`としてのみ依存宣言されている
-   （Releaseへテスト専用ツールを混入させないための標準的なAndroidの作法）。
-   そのためReleaseバリアントでは該当クラス自体が存在せず、
-   `RoboMonitoringInstrumentation`が初期化に失敗する。これはCompose UIテストを
-   Releaseバリアントに対して実行しようとした場合に一般的に発生する既知の制約であり、
-   `testDebugUnitTest`側（182件全て成功）が実質的な検証結果として扱われるべきもの
-2. **Room Migrationテスト3件**（`AppDatabaseMigrationTest`）: `MigrationTestHelper`が
-   参照するエクスポート済みスキーマJSONは、`app/build.gradle.kts`の
-   `sourceSets["debug"].assets`にのみ追加している（Robolectricのローカル
-   ユニットテストが参照する`mergeDebugAssets`の出力に含めるための、以前からの
-   意図的な設計。本番アプリに開発用スキーマファイルを含めないための措置でもある）。
-   そのためReleaseバリアントではこのアセットが見つからず失敗する
-3. **`BuildConfigAdsTest`1件**: このテストはDebugビルドが常にGoogle公式テストIDを
-   使うことを保証する回帰テストとして意図的に書いたもので、Releaseバリアントに
-   対して実行すると（Releaseは`ADS_ENABLED=false`、バナーIDもフォールバック値と
-   なるため）**期待通り**失敗する。これはテストが正しく機能している証拠であり、
-   むしろDebug/Releaseの設定が意図通り分離されていることの確認になっている
+| クラス | 件数 | Debug専用である理由 |
+|---|---|---|
+| `SubscriptionEditScreenTest` | 6 | Compose UIテストが必要とする`ui-test-manifest`が`debugImplementation`限定 |
+| `SubscriptionListScreenTest` | 5 | 同上 |
+| `ServiceSelectionScreenTest` | 4 | 同上 |
+| `SingleLineFilterChipRowTest` | 4 | 同上 |
+| `AppDatabaseMigrationTest` | 3 | `MigrationTestHelper`用スキーマJSONが`sourceSets["debug"].assets`限定 |
+| `BuildConfigAdsTest` | 2 | Debugが常にGoogle公式テストIDを使うことを保証する、Debug専用の回帰テスト |
 
-上記はいずれも「Releaseバリアント特有のテスト実行環境の制約」または
-「バリアント間で意図的に異なる設定を検証するテストの設計上の帰結」であり、
-`testDebugUnitTest`の182件全て成功が実質的な品質担保になっている。
+これら6クラス（計24件）を `app/src/test/java/...` から
+`app/src/testDebug/java/...` へ移動し、Releaseのテスト対象から明示的に除外した
+（`git mv`でファイル履歴を維持）。AGP標準の`src/test<BuildType>/java`
+ソースセット規約に従っており、追加のGradle設定は不要だった。詳細な分類根拠と
+判断理由はdocs/DECISIONS.mdの「テストのバリアント別整理」を参照。
+
+結果として:
+- `testDebugUnitTest`: 182件全て成功（変更なし。Debug専用テストも含めて実行される）
+- `testReleaseUnitTest`: 158件全て成功（Room・DataStore・カタログ・ドメイン
+  ロジック・ViewModel・通知スケジューラ等、Debug/Release共通ロジックを
+  検証するテストのみが対象。**Release品質はこの158件で実質的に担保している**）
 
 ### Releaseビルドの内容確認
 

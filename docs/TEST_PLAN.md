@@ -1,7 +1,28 @@
 # テスト計画
 
 実行方法: `./gradlew testDebugUnitTest`（全て Robolectric 対応のローカルユニットテストとして実行可能。エミュレータ不要）
-現在の結果: 180件全て成功、Error 0件。
+現在の結果: Debug 182件全て成功、Release 158件全て成功（いずれもError 0件）。
+
+## テストのソースセット構成（Debug/Release）
+
+- `app/src/test/java/...`（共有ソースセット）: Room・DataStore・カタログ・
+  ドメインロジック・ViewModel・通知スケジューラ等、Debug/Releaseの両方で
+  同一に動作するロジックを検証するテスト。`testDebugUnitTest` /
+  `testReleaseUnitTest` の両方で実行され、Release品質を実質的に担保する
+- `app/src/testDebug/java/...`（Debug専用ソースセット）: 以下の理由により
+  Debugバリアントでしか実行できない、または実行する意味がないテストを配置。
+  `testReleaseUnitTest` の対象には含まれない
+  - Compose UIテスト（`SubscriptionEditScreenTest`, `SubscriptionListScreenTest`,
+    `ServiceSelectionScreenTest`, `SingleLineFilterChipRowTest`）:
+    Compose UIテストが必要とする`androidx.compose.ui:ui-test-manifest`は
+    `debugImplementation`限定の依存であり、Releaseバリアントには存在しない
+  - `AppDatabaseMigrationTest`: `MigrationTestHelper`が参照するエクスポート済み
+    スキーマJSONは`sourceSets["debug"].assets`にのみ含めている
+    （本番アプリに開発用スキーマファイルを含めないための設計）
+  - `BuildConfigAdsTest`: Debugビルドが常にGoogle公式テストIDを使うことを
+    保証する、Debug専用の回帰テスト
+
+  分類の詳細な根拠はdocs/DECISIONS.mdの「テストのバリアント別整理」を参照。
 
 ## 更新日計算（`RenewalDateCalculatorTest`）
 

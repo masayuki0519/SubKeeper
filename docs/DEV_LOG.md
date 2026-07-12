@@ -571,3 +571,51 @@ EEA/UK/スイス向け同意管理要件、ストア掲載の文字数・画像�
 ### Git
 
 この変更はユーザーの指示を確認のうえコミットする。
+
+## 2026-07-12: testReleaseUnitTestのDebug専用テスト分離
+
+AdMob本番設定の反映待ちの間に、前回`testReleaseUnitTest`で確認された
+「182件中23件失敗」を解消する構成整理を実施した。アプリのロジック自体に
+問題は無かったが、「Debug専用のテストがReleaseでも走って失敗し続ける」
+状態のままではリリース判断のたびに目視確認が必要になるため、テストの
+配置を整理した。
+
+### 実施内容
+
+失敗していた23件（+ Releaseでもたまたま成功していた1件、計24件）が
+以下の6クラスに集約されることを確認した。
+
+- `SubscriptionEditScreenTest`（6）/ `SubscriptionListScreenTest`（5）/
+  `ServiceSelectionScreenTest`（4）/ `SingleLineFilterChipRowTest`（4）:
+  Compose UIテストが必要とする`ui-test-manifest`が`debugImplementation`限定
+- `AppDatabaseMigrationTest`（3）: `MigrationTestHelper`用スキーマJSONが
+  `sourceSets["debug"].assets`限定
+- `BuildConfigAdsTest`（2）: Debugが常にGoogle公式テストIDを使うことを
+  保証する、Debug専用の回帰テスト
+
+これら6クラスを `app/src/test/java/...` から `app/src/testDebug/java/...`
+へ`git mv`で移動した。AGP標準の`src/test<BuildType>/java`ソースセット規約に
+従うだけで済み、`build.gradle.kts`側の追加設定は不要だった。
+
+### 結果
+
+- `testDebugUnitTest`: 182 tests, 0 failures（変更なし）
+- `testReleaseUnitTest`: **182 → 158 tests, 0 failures**（100%成功。
+  Room・DataStore・カタログ・ドメインロジック・ViewModel・通知スケジューラ等、
+  Debug/Release共通ロジックを検証する158件のみが対象）
+
+分類の詳細根拠はdocs/DECISIONS.mdの「テストのバリアント別整理」、
+結果の詳細はdocs/RELEASE_CHECKLIST.mdに記載した。
+
+### ビルド・テスト結果
+
+- `assembleDebug`: BUILD SUCCESSFUL
+- `assembleRelease`: BUILD SUCCESSFUL
+- `testDebugUnitTest`: 182 tests, 0 failures
+- `testReleaseUnitTest`: 158 tests, 0 failures
+- `lintDebug`: BUILD SUCCESSFUL, Error 0 / Warning 67
+- `lintRelease`: BUILD SUCCESSFUL, Error 0 / Warning 46
+
+### Git
+
+この変更はユーザーの指示を確認のうえ1コミットにまとめる。

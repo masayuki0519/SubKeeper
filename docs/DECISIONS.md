@@ -589,24 +589,58 @@ WorkManager・Compose・AdMobはいずれも各AARにconsumer ProGuardルール�
 不要だった（今後、リフレクションを使う独自コードを追加する場合は
 別途keepルールの検討が必要になる可能性がある）。
 
-## testReleaseUnitTest がReleaseバリアントで一部失敗するのは想定内
+## テストのバリアント別整理：Debug専用テストを src/testDebug へ分離
 
-`testReleaseUnitTest` を実行すると182件中23件が失敗するが、これはアプリの
-不具合ではなく、次の3つのいずれかに起因する構造的な失敗であることを確認した
-（詳細な内訳はdocs/RELEASE_CHECKLIST.md参照）。
+前回のセッションで `testReleaseUnitTest` を実行すると182件中23件が失敗する
+ことを確認し、「アプリの不具合ではなく構造的な失敗」と分析したが、
+そのままでは「Releaseで実行すべきでないテストがReleaseでも走って失敗し続ける」
+状態が残ってしまう。これはCIやリリース判断のたびに「本当に問題ないか」を
+毎回目視確認するコストを生むため、**テストの配置自体を整理**し、
+Debug専用のテストはそもそもReleaseのテスト対象に含めない構成へ変更した。
 
-1. Compose UIテスト（19件）: `ui-test-manifest`/`ui-tooling`が
-   `debugImplementation`限定の依存であるため、Releaseバリアントには
-   そもそも存在しない。Compose UIテストをReleaseへ向けて実行しようとすること
-   自体が一般的なAndroidプロジェクトの構成と合っていない
-2. Room Migrationテスト（3件）: `MigrationTestHelper`用のスキーマJSONは
-   `sourceSets["debug"].assets`にのみ追加している（本番アプリに開発用の
-   スキーマファイルを含めないための、以前からの意図的な設計）ため、
-   Releaseバリアントでは見つからない
-3. `BuildConfigAdsTest`（1件）: Debugが常にGoogle公式テストIDを使うことを
-   保証する回帰テストであり、Releaseに対して実行すれば
-   （設定が異なるため）失敗するのが正しい挙動
+### 分類結果
 
-`testDebugUnitTest`（182件全て成功）を実質的な検証結果として扱い、
-`testReleaseUnitTest`は「Releaseビルド自体が正常に組み立てられるか」の
-確認（コンパイル・R8適用・パッケージングの成否）を主目的として位置づける。
+23件の失敗はすべて以下の6クラス（計24件、うち1件は今回の設定では
+たまたまReleaseでも成功していた）に集約されることを確認した。
+
+| クラス | 件数 | 失敗理由 | Debug専用である理由 | Releaseでも実行すべきか |
+|---|---|---|---|---|
+| `BuildConfigAdsTest` | 2 | `ADS_ENABLED`がReleaseではfalseになるため1件が失敗 | Debugが常にGoogle公式テストIDを使うことを保証する、Debug専用の回帰テスト | ×（Release用の等価テストは別途存在しないが、Release側の安全側デフォルトはRELEASE_CHECKLIST.mdのビルド検証で別途確認済み） |
+| `AppDatabaseMigrationTest` | 3 | `FileNotFoundException`（スキーマJSONがReleaseのassetsに無い） | `MigrationTestHelper`用のエクスポート済みスキーマは`sourceSets["debug"].assets`にのみ追加している（本番アプリに開発用スキーマファイルを含めないための意図的設計） | △（Migrationロジック自体の正しさはテスト観点として重要だが、Debug/Release共通ロジックであり、テスト実行环境の制約上Debugでのみ検証可能。ロジック自体はdomain層ではなくRoom自体の機能テストのため、Debug実行で品質は担保できる） |
+| `SingleLineFilterChipRowTest` | 4 | `RuntimeException: Unable to resolve activity`（Compose UIテスト用のホストActivityが見つからない） | Compose UIテストが依存する`ui-test-manifest`が`debugImplementation`限定 | ×（UIロジック自体はReleaseでも同一だが、テスト実行にDebug専用インフラが必須） |
+| `SubscriptionEditScreenTest` | 6 | 同上 | 同上 | × |
+| `SubscriptionListScreenTest` | 5 | 同上 | 同上 | × |
+| `ServiceSelectionScreenTest` | 4 | 同上 | 同上 | × |
+
+いずれも「テストが検証しているロジック自体」はDebug/Release共通だが、
+「そのロジックを検証する手段（Compose UIテストのホストActivity、
+Room Migrationテスト用のスキーマアセット、Debug限定の設定値そのものを
+検証する回帰テスト）」がReleaseバリアントの構成上そもそも利用できない、
+という共通点がある。
+
+### 実施した整理
+
+上記6クラス（計24件）を `app/src/test/java/...` から
+`app/src/testDebug/java/...` へ移動した（`git mv`でファイル履歴を維持）。
+AGPは`src/test<BuildType>/java`をビルドタイプ固有のユニットテストソースセットとして
+標準でサポートしており、追加のGradle設定（`sourceSets{}`定義等）は不要だった。
+これにより:
+
+- `testDebugUnitTest`: 引き続き182件全て対象（Debug専用テストも含めて実行される）
+- `testReleaseUnitTest`: 158件が対象となり、全件成功する
+
+Room・DataStore・カタログ・ドメインロジック・ViewModel・通知スケジューラ等の
+Release/Debug共通ロジックを検証するテスト（158件）は、`src/test/java`の
+共有ソースセットに残したままであり、Debug/Release両方で実際に実行・検証される。
+これらは「Release品質を担保するテスト」として明確に区別できる。
+
+### 除外したテストで品質が損なわれない理由
+
+除外した24件は、いずれも「UIの見た目・操作性」または「Room Migrationという
+Room自体の機能」を検証するものであり、Debug/Releaseでロジックそのものが
+変わるわけではない（ビルドタイプによって分岐する実装ではない）。そのため
+Debugバリアントで検証できていれば、Releaseバリアントでも同じロジックが
+動作することの十分な根拠になる。R8による難読化・縮小の影響（クラス名変更等）は
+Compose UIテスト・Room Migrationテストがそもそも検証する対象ではなく、
+`assembleRelease`/`bundleRelease`の成功（コンパイル・R8適用・パッケージングの
+成否）で別途確認している。
