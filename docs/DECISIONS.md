@@ -560,3 +560,53 @@ Kotlin 2.1.20ツールチェーンと非互換だった。Compose Compiler Plugi
 初回呼び出し時のディスクI/O等でアプリ起動を少しでも遅らせないよう、
 `Dispatchers.Default` 上のコルーチンから呼び出す形にした（フォアグラウンドの
 起動シーケンスをブロックしない）。
+
+## Release署名: keystore.properties の有無で条件分岐し、実運用鍵は自動生成しない
+
+Release AAB/APKの署名鍵（keystore）は、当方が勝手に生成してGit管理下に
+置くようなことは行わないという方針のもと、以下の設計にした。
+
+- `app/build.gradle.kts` はプロジェクトルートの `keystore.properties`
+  （`.gitignore`対象）の有無を見て、存在する場合のみ`signingConfigs.release`を
+  組み立てて`buildTypes.release`へ適用する
+- 存在しない場合、Releaseビルド（`assembleRelease`/`bundleRelease`）は
+  **非署名のまま**ビルドが成功する。これにより、鍵が無い状態でもR8/ProGuard
+  適用後の動作確認やAABの中身検証はローカルで行えるが、Play Consoleへ
+  アップロードするには別途ユーザー自身が[SIGNING_GUIDE.md](SIGNING_GUIDE.md)の
+  手順で鍵を作成する必要がある
+- 鍵ファイル本体（`.jks`/`.keystore`）・`keystore.properties`は
+  いずれも`.gitignore`で除外済み（既存の`.gitignore`に元々含まれていた設定を
+  そのまま活用）。`keystore.properties.example`をテンプレートとして用意した
+
+## Release ビルドの縮小設定: minifyEnabled/shrinkResources を有効化
+
+初回セッションから「Release署名・縮小設定は未検証」という既知の残課題として
+docs/TEST_PLAN.mdに記載され続けていたが、Google Play公開準備の一環として
+今回 `isMinifyEnabled = true` / `isShrinkResources = true` へ変更し、
+実際に `bundleRelease` が成功することを確認した。Room・Hilt・DataStore・
+WorkManager・Compose・AdMobはいずれも各AARにconsumer ProGuardルールを
+同梱しているため、`app/proguard-rules.pro` への追加のkeepルールは
+不要だった（今後、リフレクションを使う独自コードを追加する場合は
+別途keepルールの検討が必要になる可能性がある）。
+
+## testReleaseUnitTest がReleaseバリアントで一部失敗するのは想定内
+
+`testReleaseUnitTest` を実行すると182件中23件が失敗するが、これはアプリの
+不具合ではなく、次の3つのいずれかに起因する構造的な失敗であることを確認した
+（詳細な内訳はdocs/RELEASE_CHECKLIST.md参照）。
+
+1. Compose UIテスト（19件）: `ui-test-manifest`/`ui-tooling`が
+   `debugImplementation`限定の依存であるため、Releaseバリアントには
+   そもそも存在しない。Compose UIテストをReleaseへ向けて実行しようとすること
+   自体が一般的なAndroidプロジェクトの構成と合っていない
+2. Room Migrationテスト（3件）: `MigrationTestHelper`用のスキーマJSONは
+   `sourceSets["debug"].assets`にのみ追加している（本番アプリに開発用の
+   スキーマファイルを含めないための、以前からの意図的な設計）ため、
+   Releaseバリアントでは見つからない
+3. `BuildConfigAdsTest`（1件）: Debugが常にGoogle公式テストIDを使うことを
+   保証する回帰テストであり、Releaseに対して実行すれば
+   （設定が異なるため）失敗するのが正しい挙動
+
+`testDebugUnitTest`（182件全て成功）を実質的な検証結果として扱い、
+`testReleaseUnitTest`は「Releaseビルド自体が正常に組み立てられるか」の
+確認（コンパイル・R8適用・パッケージングの成否）を主目的として位置づける。

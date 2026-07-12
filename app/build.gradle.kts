@@ -24,6 +24,17 @@ fun secretProperty(key: String): String? =
 val admobTestAppId = "ca-app-pub-3940256099942544~3347511713"
 val admobTestBannerUnitId = "ca-app-pub-3940256099942544/9214589741"
 
+// Release署名鍵の設定。keystore.properties（gitignore対象、実鍵の情報を含む）が
+// 存在する場合のみ署名設定を組み立てる。存在しない場合はReleaseビルドを
+// 非署名のまま続行させる（勝手に実運用鍵を生成しない。詳細はdocs/SIGNING_GUIDE.md）。
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val hasSigningConfig = keystorePropertiesFile.exists()
+val keystoreProperties = Properties().apply {
+    if (hasSigningConfig) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
+}
+
 android {
     namespace = "com.subkeeper.app"
     compileSdk = 35
@@ -41,6 +52,17 @@ android {
         // releaseでADMOB_APP_IDが未設定の場合もGoogleのテストIDにフォールバックし、
         // manifestのプレースホルダ解決自体は常に成功する（広告表示可否はADS_ENABLEDで制御）。
         manifestPlaceholders["admobAppId"] = admobTestAppId
+    }
+
+    signingConfigs {
+        if (hasSigningConfig) {
+            create("release") {
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
@@ -61,7 +83,12 @@ android {
             // （テストIDのまま実運用へ出さないための安全側デフォルト）。
             buildConfigField("boolean", "ADS_ENABLED", "$hasRealAdIds")
 
-            isMinifyEnabled = false
+            if (hasSigningConfig) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

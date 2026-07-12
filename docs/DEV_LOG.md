@@ -511,3 +511,63 @@ Android 13+のテーマアイコン（モノクローム）にも対応した
 ### Git
 
 この変更はユーザーの指示を確認のうえコミットする。
+
+## 2026-07-12: Google Play公開準備 Phase A/C（ストア掲載情報・Release設定）
+
+Phase Aの残り（ストア掲載情報・Data safety・プライバシーポリシー）とPhase C
+（署名設定・Release AAB生成）を実施した。
+
+### ドキュメント作成（Phase A）
+
+Google公式情報（AdMobのData disclosureページ、Play ConsoleのData safetyヘルプ、
+EEA/UK/スイス向け同意管理要件、ストア掲載の文字数・画像仕様、コンテンツ
+レーティング、新規個人デベロッパー向けクローズドテスト要件等）を確認したうえで
+以下を作成した。
+
+- `docs/DATA_SAFETY_DRAFT.md`: アプリ本体（収集なし）とAdMob SDK
+  （デバイスID・おおよその位置情報・アプリ操作・診断情報を収集）を明確に分離。
+  UMP（同意管理プラットフォーム）は v1では未導入とし、代わりにEEA/UK/スイス
+  向けには非パーソナライズ広告のみに制限する方針を推奨として記載
+- `docs/PRIVACY_POLICY_JA.md` / `EN.md`、`docs/privacy/index.html` /
+  `en/index.html`: 提供者名・問い合わせ先は未確定のままプレースホルダとして
+  明示（推測値で埋めていない）
+- `docs/PLAY_STORE_LISTING_JA.md` / `EN.md`: 短い説明（JA 42文字/EN 79文字、
+  いずれも80文字制限内）、詳細な説明（4,000文字制限に対して十分な余裕）。
+  「通知が必ず正確な時刻に届く」等WorkManagerの性質上保証できない表現、
+  「No.1」等の誇大表現、未実装機能の記載を避けた
+- `docs/CONTENT_RATING_NOTES.md`: IARC質問票の想定回答整理（全年齢向けになる
+  可能性が高いと想定されるが最終確定はPlay Console上でのみ可能）
+- `docs/RELEASE_CHECKLIST.md`: ストアアイコン/Feature Graphic/スクリーンショット
+  仕様、target API要件、64-bit対応、スクリーンショット構成案6枚、
+  **新規個人デベロッパーアカウントは本番公開前に12人×14日間連続のクローズド
+  テストが必須**という重要な制約を含む、Play Console上でしか実施できない
+  項目の一覧を整理した
+
+### 署名設定・Release AAB生成（Phase C）
+
+- `docs/SIGNING_GUIDE.md` / `keystore.properties.example` を作成。実運用の
+  署名鍵は作成していない（当方が勝手に生成しない方針）
+- `app/build.gradle.kts`: `keystore.properties`（gitignore対象）の有無で
+  `signingConfigs.release` を条件分岐。存在しない場合はReleaseビルドを
+  非署名のまま継続させる
+- Release の `isMinifyEnabled` / `isShrinkResources` を `true` に変更。
+  Room・Hilt・DataStore・WorkManager・Compose・AdMobいずれも追加のProGuard
+  keepルールなしで`bundleRelease`が成功することを確認した
+
+### ビルド・テスト結果
+
+- `assembleDebug`: BUILD SUCCESSFUL
+- `testDebugUnitTest`: 182 tests, 0 failures
+- `lintDebug`: BUILD SUCCESSFUL, Error 0 / Warning 67
+- `assembleRelease`: BUILD SUCCESSFUL（非署名。minify/shrinkResources有効）
+- `bundleRelease`: BUILD SUCCESSFUL（非署名AAB生成。詳細はRELEASE_CHECKLIST.md）
+- `lintRelease`: BUILD SUCCESSFUL
+- `testReleaseUnitTest`: 182 tests, 23 failures — いずれもReleaseバリアント
+  特有のテスト実行環境の制約による既知の失敗であり、アプリの不具合ではない
+  ことを確認した（詳細はDECISIONS.md/RELEASE_CHECKLIST.md）
+- AABの中身検証: `assets/subscription_services.json`が含まれ、debug専用の
+  Room schemaや`local.properties`・鍵情報が含まれていないことを確認
+
+### Git
+
+この変更はユーザーの指示を確認のうえコミットする。
