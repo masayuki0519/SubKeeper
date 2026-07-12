@@ -2,6 +2,7 @@ package com.subkeeper.app.ui.select
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.subkeeper.app.catalog.FavoriteServiceRepository
 import com.subkeeper.app.catalog.PendingServiceSelection
 import com.subkeeper.app.catalog.PresetService
 import com.subkeeper.app.catalog.SubscriptionCatalog
@@ -13,20 +14,31 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 @HiltViewModel
 class ServiceSelectionViewModel @Inject constructor(
     private val pendingServiceSelection: PendingServiceSelection,
+    private val catalog: SubscriptionCatalog,
+    private val favoriteRepository: FavoriteServiceRepository,
 ) : ViewModel() {
 
     private val query = MutableStateFlow("")
     private val categoryFilter = MutableStateFlow<SubscriptionCategory?>(null)
 
-    val uiState: StateFlow<ServiceSelectionUiState> = combine(query, categoryFilter) { q, category ->
+    val uiState: StateFlow<ServiceSelectionUiState> = combine(
+        query,
+        categoryFilter,
+        favoriteRepository.favoriteIds,
+    ) { q, category, favoriteIds ->
+        // partition は元のリストの並び順を両方の結果内で維持するため、
+        // カタログの定義順のままお気に入り／その他へ安定して振り分けられる。
+        val (favorites, others) = catalog.search(q, category).partition { it.id in favoriteIds }
         ServiceSelectionUiState(
             query = q,
             categoryFilter = category,
-            services = SubscriptionCatalog.search(q, category),
+            favoriteServices = favorites,
+            otherServices = others,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -48,5 +60,11 @@ class ServiceSelectionViewModel @Inject constructor(
 
     fun selectManualEntry() {
         pendingServiceSelection.setManualEntry()
+    }
+
+    fun toggleFavorite(serviceId: String) {
+        viewModelScope.launch {
+            favoriteRepository.toggleFavorite(serviceId)
+        }
     }
 }

@@ -56,6 +56,9 @@ fun SubscriptionCategory.displayLabel(): String = when (this) {
     SubscriptionCategory.VIDEO -> "動画"
     SubscriptionCategory.MUSIC -> "音楽"
     SubscriptionCategory.GAME -> "ゲーム"
+    SubscriptionCategory.AI -> "AI"
+    SubscriptionCategory.BOOKS -> "書籍・マンガ"
+    SubscriptionCategory.WORK -> "仕事・クリエイティブ"
     SubscriptionCategory.OTHER -> "その他"
 }
 

@@ -16,6 +16,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -28,6 +30,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -111,7 +114,7 @@ fun ServiceSelectionScreen(
                 }
             }
 
-            if (uiState.services.isEmpty()) {
+            if (!uiState.hasResults) {
                 item(key = "no_results") {
                     Text(
                         "該当するサービスが見つかりませんでした",
@@ -119,14 +122,50 @@ fun ServiceSelectionScreen(
                         modifier = Modifier.padding(vertical = 16.dp),
                     )
                 }
-            } else {
-                items(uiState.services, key = { it.id }) { service ->
+                return@LazyColumn
+            }
+
+            if (uiState.favoriteServices.isNotEmpty()) {
+                item(key = "favorites_header") {
+                    Text(
+                        "お気に入り",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+                items(uiState.favoriteServices, key = { "favorite_${it.id}" }) { service ->
                     ServiceRow(
                         service = service,
+                        isFavorite = true,
                         onClick = {
                             viewModel.selectPreset(service)
                             onServiceChosen()
                         },
+                        onFavoriteToggle = { viewModel.toggleFavorite(service.id) },
+                    )
+                }
+            }
+
+            if (uiState.otherServices.isNotEmpty()) {
+                if (uiState.favoriteServices.isNotEmpty()) {
+                    item(key = "other_header") {
+                        Text(
+                            "すべてのサービス",
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                }
+                items(uiState.otherServices, key = { "other_${it.id}" }) { service ->
+                    ServiceRow(
+                        service = service,
+                        isFavorite = false,
+                        onClick = {
+                            viewModel.selectPreset(service)
+                            onServiceChosen()
+                        },
+                        onFavoriteToggle = { viewModel.toggleFavorite(service.id) },
                     )
                 }
             }
@@ -135,12 +174,39 @@ fun ServiceSelectionScreen(
 }
 
 @Composable
-private fun ServiceRow(service: PresetService, onClick: () -> Unit) {
+private fun ServiceRow(
+    service: PresetService,
+    isFavorite: Boolean,
+    onClick: () -> Unit,
+    onFavoriteToggle: () -> Unit,
+) {
     Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(service.displayName, style = MaterialTheme.typography.titleLarge)
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(service.category.displayLabel(), style = MaterialTheme.typography.bodyLarge)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(vertical = 12.dp)) {
+                Text(service.displayName, style = MaterialTheme.typography.titleLarge)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(service.category.displayLabel(), style = MaterialTheme.typography.bodyLarge)
+            }
+            val favoriteDescription = if (isFavorite) {
+                "${service.displayName}をお気に入りから外す"
+            } else {
+                "${service.displayName}をお気に入りに追加"
+            }
+            IconButton(
+                onClick = onFavoriteToggle,
+                modifier = Modifier.semantics { contentDescription = favoriteDescription },
+            ) {
+                Icon(
+                    imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.Star,
+                    contentDescription = null,
+                    tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

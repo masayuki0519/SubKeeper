@@ -8,7 +8,8 @@
 - サブスクリプション（サービス名・金額・契約開始日・更新頻度・メモ・公式サイトURL）を登録・編集・削除
 - 更新頻度は1か月/3か月/1年ごとに加え、任意の日数・週数・月数・年数を指定できる「カスタム」に対応
 - 契約開始日と更新頻度から次回更新日を自動計算（月末契約は以後も月末を維持、次回更新日は常に今日より後）
-- Netflix、Spotifyなど有名サービスをカタログから選択して登録（名称・URLを自動入力）、または手入力
+- Netflix、Spotifyなど78件の有名サービスをカタログから選択して登録（名称・URLを自動入力）、または手入力
+- サービス選択画面でよく使う候補を「お気に入り」登録して上位表示できる
 - 一覧・編集画面から公式サイトをワンタップで開く（外部ブラウザ／対応アプリ）
 - リマインド通知（1週間前・3日前・前日から複数選択可、初期値は前日のみ）
 - 次回更新日が近い順の一覧表示、月額・年額換算の支出サマリー、今月の更新予定
@@ -26,7 +27,8 @@
 
 - Kotlin, Jetpack Compose, Material Design 3
 - アーキテクチャ: MVVM（UI → ViewModel → Repository → Room / NotificationScheduler）
-- Room（ローカル永続化）, Hilt（DI）, Navigation Compose, Coroutines/Flow
+- Room（ローカル永続化）, DataStore Preferences（お気に入りの永続化）, Hilt（DI）,
+  Navigation Compose, Coroutines/Flow
 - WorkManager（通知スケジューリング。採用理由は [docs/DECISIONS.md](docs/DECISIONS.md) 参照）
 
 ## ビルド方法
@@ -79,16 +81,20 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"    # Git Bashの�
 - 今月の更新予定一覧
 - サービス名検索、更新頻度・カテゴリによる絞り込み（組み合わせ可能）
 
-### サービスカタログ・公式サイト連携
-- 動画/音楽/ゲーム/その他 計25件のプリセットサービス（`SubscriptionCatalog`、単一情報源で管理）
+### サービスカタログ・お気に入り・公式サイト連携
+- 動画/音楽/ゲーム/AI/書籍・マンガ/仕事・クリエイティブ/その他 計78件のプリセット
+  サービス（`assets/subscription_services.json` を単一情報源として管理、詳細は
+  [docs/DECISIONS.md](docs/DECISIONS.md)）
 - サービス選択画面（検索・カテゴリ絞り込み・「その他を手入力」導線）
+- サービス選択画面でのお気に入り登録（星アイコンのタップで切り替え、DataStoreへ永続化。
+  お気に入りは検索・カテゴリ絞り込みと組み合わせても上位表示される）
 - 一覧・編集画面の「公式サイトを開く」（`Intent.ACTION_VIEW`、httpsのみ、
   URLなし/開けるアプリなしでもクラッシュしない）
 
 ### その他
 - ライトモード／ダークモード対応（Material3 動的カラー）
 - Room DAO/Migrationテスト、ViewModelテスト、Compose UIテスト、通知スケジューラ・
-  Worker・カタログのテストを含む計153ユニットテスト
+  Worker・カタログ・お気に入りのテストを含む計180ユニットテスト
 
 ## 今後の予定
 

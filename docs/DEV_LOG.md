@@ -386,3 +386,84 @@ JSON化の要否について調査し、docs/DECISIONS.mdに方針を記録し�
 ### Git
 
 4件目のコミット（`feat: add custom renewal intervals and fix same-day calculation`）を作成。pushは未実施。
+
+## 2026-07-12: サービスカタログの拡充とお気に入り機能
+
+実機確認で問題が無かったとの報告を受け、サービスカタログを25件→78件へ拡充し、
+サービス選択画面に「お気に入り」機能を追加した。ロゴ・ブランドアイコンは
+一切使用せず、文字・カテゴリ・汎用Material Iconsのみで実装する方針を継続した。
+
+### 作業開始前の確認
+
+- `git status`／直近5件のコミットを確認し、想定外の未コミット変更はなし
+- 既存のカタログ構造（`catalog/SubscriptionCatalog` にKotlinコード直書き、25件）、
+  選択→登録画面への橋渡し（`PendingServiceSelection`）を確認したうえで着手した
+
+### 1. カタログの拡充（25件→78件）とJSON assetへの移行
+
+- サービス一覧を `catalog/SubscriptionCatalog`（Kotlinオブジェクトへの直書き）から
+  `app/src/main/assets/subscription_services.json` へ移行。新設した
+  `catalog/SubscriptionCatalogLoader`（純粋なパース関数）がJSONを
+  `List<PresetService>` へ変換し、`SubscriptionCatalog` は `@Singleton` の
+  Hiltクラスとして起動時に一度だけ読み込む方式に変更した（理由はdocs/DECISIONS.md）
+- 追加候補サービスの公式名称・URL・実際に定額課金プランが存在するかを、
+  Web検索エージェントによる並行調査（動画/音楽/ゲーム、AI/書籍・仕事・その他の
+  2バッチ）＋一部URLの直接フェッチ再確認で調べたうえでカタログへ反映した。
+  確認日は2026年7月12日
+- 実際に定額の読み放題/使い放題プランが確認できなかったサービス（LINEマンガ、
+  Rakuten TV等）は追加を見送った。「Copilot Pro」のように現在は別プラン名
+  （Microsoft 365 Premium）へ統合されているサービスは、確認できた現在の
+  正式名称へ置き換えた
+- カテゴリを4種類（動画/音楽/ゲーム/その他）から7種類（AI・書籍・マンガ・
+  仕事・クリエイティブを追加）へ整理。Roomのenum列は `.name` を単なるTEXTとして
+  保存しているだけでスキーマ自体は変化しないため、列挙子を追加するだけの
+  この変更ではRoom Migrationは不要と判断した（バージョンはv4のまま）
+
+### 2. お気に入り機能
+
+- `catalog/FavoriteServiceRepository`（`@Singleton`）を新設し、
+  DataStore Preferences（`stringSetPreferencesKey`）に `serviceId` の集合を
+  保存する。RoomではなくDataStoreを選んだ理由、ロゴを使わない判断はdocs/DECISIONS.md参照
+- `ServiceSelectionViewModel` に `SubscriptionCatalog` / `FavoriteServiceRepository`
+  を注入し、検索・カテゴリ絞り込み結果を `favoriteIds` で `partition` することで
+  「お気に入り」「その他のサービス」の2セクションへ安定した順序で振り分ける
+  （`partition` は元のリスト順を両方の結果内で保つため、追加のソートは不要だった）
+- `ServiceSelectionScreen` の各サービス行に星アイコン（`Icons.Filled.Star` /
+  `Icons.Outlined.Star`。企業ロゴは使用しない）を追加。星は独立した
+  `IconButton` として行内に配置しているため、星タップは行全体の
+  `Card(onClick=...)` へ伝播せず、サービス選択・画面遷移を発生させない
+- お気に入りが0件のときはセクション自体を非表示にし、検索・カテゴリ絞り込み中も
+  条件に一致するお気に入りのみが上位表示されるようにした
+
+### 3. UI
+
+- カタログが78件規模になっても一覧全体を `LazyColumn` で描画しているため
+  （既存の実装のまま）、全件を一度に描画することはない
+- 「その他のサービスを手入力」カードは検索欄・カテゴリチップのすぐ下、
+  リストの最上部付近に固定表示する既存の配置を維持し、78件の中に埋もれないようにした
+- 既存の `SingleLineFilterChipRow`（横スクロール・1行固定）をそのまま使うため、
+  カテゴリが4種→7種に増えても追加のUI変更は不要だった
+
+### テスト作成中に発見・修正した問題
+
+- `FavoriteServiceRepositoryTest` で「新しいDataStoreインスタンスから再度読み込めるか」
+  を検証しようとしたところ、DataStoreが同一ファイルへの複数インスタンス同時オープンを
+  禁止するガード（`IllegalStateException` at `OkioStorage.kt`）に阻まれた。
+  単一JVM内でのプロセス再起動の再現は困難と判断し、代わりに「書き込みが実際に
+  ディスク上のファイルへコミットされていること」を直接確認するテストに切り替えた
+- `ServiceSelectionScreenTest` で、お気に入り星タップ後にUIへ反映されるまでを
+  検証するテストが、Robolectricの `shadowOf(Looper.getMainLooper()).idle()` だけでは
+  安定して成功しない不具合（DataStoreの実ディスクI/Oが絡む非同期処理はmain looperの
+  idle()だけでは待ちきれない）を発見し、`composeRule.waitUntil` によるポーリングへ
+  変更して解消した
+
+### ビルド・テスト結果
+
+- `assembleDebug`: BUILD SUCCESSFUL
+- `testDebugUnitTest`: 180 tests, 0 failures
+- `lintDebug`: BUILD SUCCESSFUL, Error 0 / Warning 66（新規追加のdatastore-preferences
+  依存に対するバージョン提案が3件増えた以外は既存と同じ傾向）
+
+### Git
+
+この変更はユーザーの指示を確認のうえコミットする。

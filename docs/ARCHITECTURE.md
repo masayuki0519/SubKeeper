@@ -17,9 +17,10 @@ data/
   model/       ドメインモデル（Subscription, RenewalFrequency, SubscriptionCategory, ReminderOffset）
   local/       Room（Entity, Dao, Database, TypeConverters, Migration）
   repository/  Repositoryインターフェースと実装
-catalog/       プリセットサービスカタログと画面間の選択結果の橋渡し
+catalog/       プリセットサービスカタログ（JSON assetを読み込むローダー含む）、
+               お気に入り（DataStore）、画面間の選択結果の橋渡し
 notification/  通知の作成・表示・スケジューリング（WorkManager）
-di/            Hiltモジュール
+di/            Hiltモジュール（Room, DataStore）
 ```
 
 依存の方向は `ui -> data.repository -> data.local`、`ui -> domain`、
@@ -78,9 +79,20 @@ WorkManagerを用いて実装している。理由は [DECISIONS.md](DECISIONS.m
 ## サービスカタログ
 
 - `catalog/PresetService`: プリセット1件を表すデータ（id, 表示名, URL, カテゴリ）
-- `catalog/SubscriptionCatalog`: プリセット一覧の唯一の管理場所（Single Source of Truth）。
-  サービス名・URLをこれ以外のコードに重複して書かない。`search(query, category)` で
-  検索・絞り込みを行う
+- `assets/subscription_services.json`: プリセット一覧の唯一の管理場所（Single Source of
+  Truth）。70件超の規模になったため、Kotlinコードへの直書きではなくJSON1ファイルで
+  管理する（詳細は [DECISIONS.md](DECISIONS.md)）
+- `catalog/SubscriptionCatalogLoader`: JSON文字列を `List<PresetService>` へ変換する
+  純粋なパースロジック。個々のエントリが不正（必須フィールド欠落・不明なカテゴリ・
+  https以外のURL）でもそのエントリだけを読み飛ばし、JSON全体が壊れていても例外を
+  投げずに空リストを返す
+- `catalog/SubscriptionCatalog`: `@Singleton` のHiltクラス。起動時に一度だけ
+  `assets/subscription_services.json` を読み込み、以後はメモリ上のリストを使い回す。
+  `search(query, category)` で検索・絞り込みを行う
+- `catalog/FavoriteServiceRepository`: サービス選択画面の「お気に入り」（よく使う候補の
+  上位表示）を管理する。Roomのサブスクリプション登録データとは独立した別概念で、
+  `serviceId` の集合をDataStore Preferencesへ保存し `Flow<Set<String>>` で公開する
+  （理由は [DECISIONS.md](DECISIONS.md)）
 - `catalog/PendingServiceSelection`: サービス選択画面 → 登録画面へ選択結果を橋渡しする
   `@Singleton` の保持クラス。日本語を含む値をNavigation Composeの引数（URLエンコード）に
   載せる複雑さを避けるため、単発の受け渡し専用として導入した。`consume()` で一度読み取ると
@@ -94,8 +106,11 @@ WorkManagerを用いて実装している。理由は [DECISIONS.md](DECISIONS.m
 ## テスト方針
 
 - `domain` 層: 純粋なJUnitテスト（Android依存なし）
-- `data.local`（DAO・Migration）、`notification`（WorkManagerスケジューラ・Worker・通知表示）:
+- `data.local`（DAO・Migration）、`notification`（WorkManagerスケジューラ・Worker・通知表示）、
+  `catalog`（JSON読み込み・DataStoreによるお気に入り永続化）:
   Robolectricを用いたローカルユニットテスト（in-memory Room, WorkManagerTestInitHelper,
-  MigrationTestHelper）
+  MigrationTestHelper, `PreferenceDataStoreFactory.create` によるテスト用DataStore）
 - `ui` の ViewModel: `FakeSubscriptionRepository` / `FakeNotificationScheduler`
-  （`testutil` パッケージ）に差し替えたユニットテスト。Flowの検証には Turbine を使用
+  （`testutil` パッケージ）に差し替えたユニットテスト。Flowの検証には Turbine を使用。
+  `ServiceSelectionViewModel` は `SubscriptionCatalog` / `FavoriteServiceRepository` を
+  実インスタンス（Robolectricの実assets・実DataStore）で構成してテストしている

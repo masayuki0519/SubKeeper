@@ -1,7 +1,7 @@
 # テスト計画
 
 実行方法: `./gradlew testDebugUnitTest`（全て Robolectric 対応のローカルユニットテストとして実行可能。エミュレータ不要）
-現在の結果: 153件全て成功、Error 0件。
+現在の結果: 180件全て成功、Error 0件。
 
 ## 更新日計算（`RenewalDateCalculatorTest`）
 
@@ -134,7 +134,7 @@
 - サマリーに登録件数・月額換算合計・年額換算合計が反映される
 - 登録が0件の場合 `hasAnySubscription` が false になる
 
-## サービスカタログ
+## サービスカタログ・お気に入り
 
 ### URL検証（`WebsiteUrlValidatorTest`, 7ケース）
 - 空文字/空白はnull（未設定）として扱う
@@ -142,19 +142,50 @@
 - スキーム省略時はhttpsを補う、前後の空白は無視する
 - ホストを持たない不正な入力・ドットを含まないホストはnullとして拒否する
 
-### カタログ（`SubscriptionCatalogTest`, 6ケース）
-- サービス一覧のid重複がないこと、全サービスがhttpsのURLを持つこと
+### カタログJSONの解析（`SubscriptionCatalogLoaderTest`, 9ケース）
+`assets/subscription_services.json` のパースだけを担う純粋ロジックを検証する。
+- 正常なJSONを解析できる
+- JSON全体が壊れている場合・空文字列は例外を投げず空リストを返す
+- id/表示名が空、URLがhttps以外、カテゴリが存在しない値のエントリは
+  そのエントリだけ読み飛ばされる（オブジェクトでない要素が混ざっていても
+  他の要素は正常に読み込まれる）
+- 一部のエントリのみ不正な場合は正常なものだけ読み込まれる
+
+### カタログ（`SubscriptionCatalogTest`, 9ケース、Robolectricで実際のassetsを読み込み）
+- 70件以上のサービスを読み込める（実際は78件）
+- サービス一覧のid重複・表示名重複がないこと
+- 全サービスがhttpsのURLを持つこと、全サービスが定義済みカテゴリを持つこと
+- 主要サービス（netflix, spotify, playstation_plus, chatgpt, claude,
+  kindle_unlimited, microsoft_365 等）が存在すること
 - カテゴリ絞り込み、名前の部分一致検索（大小文字区別なし）、該当なし、id検索
-- カテゴリは動画/音楽/ゲーム/その他の4種類（クラウド系サービスはその他に統合済み）
+- カテゴリは動画/音楽/ゲーム/AI/書籍・マンガ/仕事・クリエイティブ/その他の7種類
+
+### お気に入りの永続化（`FavoriteServiceRepositoryTest`, 4ケース、Robolectric + DataStore）
+- お気に入りに追加すると `favoriteIds` に反映される
+- 同じIDをもう一度切り替えるとお気に入りから外れる
+- 複数のserviceIdを個別に管理できる
+- お気に入りの変更が実際にディスク上のファイルへ書き込まれる（アプリ再起動後も
+  保持される根拠。DataStoreは同一ファイルに対する複数インスタンスの同時オープンを
+  許さないため、プロセス再起動そのものは単一JVM内では再現せず、書き込みが
+  永続ファイルへ確実にコミットされていることを直接確認する方式にした）
 
 ### 選択結果の橋渡し（`PendingServiceSelectionTest`, 4ケース）
 - setPreset→consumeで同じ内容が取得できる
 - consume後は状態がクリアされる／未設定ならnull
 - 手入力選択時はconsumeがnullを返す
 
-### サービス選択画面ViewModel（`ServiceSelectionViewModelTest`, 4ケース、Turbineを使用）
+### サービス選択画面ViewModel（`ServiceSelectionViewModelTest`, 11ケース、Robolectric + Turbine）
+`SubscriptionCatalog` / `FavoriteServiceRepository` を実インスタンス
+（実assets・テスト用DataStore）で構成して検証する。
 - 検索クエリ・カテゴリでの絞り込み
 - プリセット選択/手入力選択がPendingServiceSelectionに正しく反映される
+- お気に入りに登録したサービスは上位セクション（favoriteServices）へ表示され、
+  その他（otherServices）には重複しない
+- お気に入りが0件の場合はfavoriteServicesが空になる
+- お気に入りを切り替えるとすぐにUIへ反映される
+- 検索中はお気に入りも検索条件に一致するものだけ表示される
+- カテゴリ絞り込み中はそのカテゴリ内のお気に入りのみ上位表示される
+- カタログに存在しないお気に入りIDが残っていてもクラッシュせず無視される
 
 ### Room Migration（`AppDatabaseMigrationTest`、MigrationTestHelper）
 - v1で作成したデータがMIGRATION_1_2適用後も保持される
@@ -167,6 +198,12 @@
   非破壊的Migrationであり、既存行の `serviceName`/`price`/`frequency`/`memo` 等が
   そのまま保持され、新規カラム `customIntervalValue`/`customIntervalUnit` はNULLで
   初期化されることを確認。Migration適用後に新規でCUSTOM行を挿入できることも確認
+- カテゴリを4種類（VIDEO/MUSIC/GAME/OTHER）から7種類（AI/BOOKS/WORK追加）へ
+  拡張した変更は、Roomの列挙型サポートが `.name` を単なるTEXTとして保存する
+  だけであり、列の型・制約自体が変化しないため、Migration自体を追加していない
+  （バージョンはv4のまま）。既存のDAOテスト（`SubscriptionDaoTest`）で
+  MONTHLY等の既存enumが引き続き正しく保存・取得できることを確認済み。
+  判断理由の詳細はdocs/DECISIONS.md参照
 
 ## Compose UIテスト（Phase 4で追加、Robolectric上で実機/エミュレータ不要）
 
@@ -200,6 +237,15 @@ clickableな親は子要素のセマンティクスをデフォルトでマー�
 `performScrollTo()` が失敗することを確認したうえで追加している
 （回帰テストとして意味のあることを検証済み）。
 
+### サービス選択画面（`ServiceSelectionScreenTest`, 4ケース）
+- 行本体をタップするとサービス選択が発生する（`onServiceChosen` が呼ばれる）
+- お気に入り星をタップしてもサービス選択は発生しない（行タップとは独立）
+- お気に入り星をタップすると塗りつぶし表示に切り替わり、お気に入りセクションへ移動する
+  （DataStoreへの実ディスク書き込みが絡むため、`composeRule.waitUntil` で
+  反映されるまでポーリングして待っている。単純な`idle()`だけでは
+  非同期I/Oの完了を待ちきれずflakyになることを確認したうえで対策した）
+- 「その他のサービスを手入力」をタップするとサービス選択が発生する
+
 ### 共通コンポーネント（`SingleLineFilterChipRowTest`, 4ケース）
 - 狭い幅でも各ラベルの表示高さが1行分のままである（回帰防止の目安。下記の注意を参照）
 - 選択するとonOptionSelectedが呼ばれる
@@ -215,7 +261,7 @@ clickableな親は子要素のセマンティクスをデフォルトでマー�
 
 ## 静的解析
 
-`./gradlew lintDebug` を都度実行。現在 Error 0件、Warning 63件
+`./gradlew lintDebug` を都度実行。現在 Error 0件、Warning 66件
 （大半はライブラリの新バージョン提案。詳細は `app/build/reports/lint-results-debug.html`）。
 
 ## アクセシビリティ（コードレビューによる静的確認）
@@ -263,9 +309,23 @@ clickableな親は子要素のセマンティクスをデフォルトでマー�
 - [ ] 登録・編集画面が実機で縦スクロールでき、保存ボタンまで到達できること
   （小さい画面、フォントサイズ拡大、横画面、ソフトキーボード表示中の組み合わせ）
 - [ ] ソフトキーボード表示中に保存ボタンがキーボードに隠れないこと（`imePadding()`の実機挙動）
-- [ ] カテゴリ「その他」を含む4種のFilterChip、更新頻度チップが実機で1段表示になること
-  （Robolectricではこの折り返し症状自体を再現できていないため、実機確認が必須）
+- [ ] カテゴリ7種類（動画/音楽/ゲーム/AI/書籍・マンガ/仕事・クリエイティブ/その他）、
+  更新頻度チップが実機で1段表示になること（Robolectricではこの折り返し症状自体を
+  再現できていないため、実機確認が必須。カテゴリが4種→7種に増えたため
+  横スクロールの操作感を改めて確認する）
 - [ ] フォントサイズ・表示サイズを拡大した設定でのチップ・ラベルの見え方
+- [ ] サービス選択画面で78件のカタログを読み込んだ際の実際のスクロール性能・
+  体感速度（`LazyColumn`を使用しているため理論上は問題ないはずだが、実機での
+  体感確認は未実施）
+- [ ] お気に入りの星タップの実際のタップ領域・タップ後の視覚的フィードバック
+  （塗りつぶし星への切り替わりが遅延なく見えるか）
+- [ ] お気に入り登録後、アプリを完全終了して再起動しても保持されていること
+  （実機のプロセスKillを伴う確認。ユニットテストではディスクへの書き込み自体は
+  確認済みだが、実際のアプリ再起動での確認は未実施）
+- [ ] カタログに追加した78件の公式URLが実際に正しいページを開くこと
+  （Web検索による確認のみのため、抜き取りで実機から開いて目視確認することを推奨。
+  特に確信度「中」としたURL［Zoom, GitHub Pro, World of Warcraft, NordVPN,
+  X Premium, FOD, DAZN, NHKオンデマンド, KKBOX, GeForce NOW等］は優先的に確認）
 
 ## リリース前の残課題
 

@@ -1,50 +1,39 @@
 package com.subkeeper.app.catalog
 
+import android.content.Context
+import android.util.Log
 import com.subkeeper.app.data.model.SubscriptionCategory
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
+
+private const val ASSET_FILE_NAME = "subscription_services.json"
+private const val TAG = "SubscriptionCatalog"
 
 /**
  * プリセットサービスの唯一の管理場所（Single Source of Truth）。
- * サービス名・URLをここ以外のコードに重複して書かないこと。
+ * サービス名・URLはコードへ直書きせず、`assets/subscription_services.json` の
+ * 単一ファイルで管理する（規模が70件を超え、Kotlinコードへの直書きは見通しが
+ * 悪くなるため。詳細は docs/DECISIONS.md）。
  *
  * URLは各サービスの公式トップページ／公式アカウント管理ページを指す。
  * 特定プランの申込ページやキャンペーンページは避けている。
+ * 確認日・確認方法は docs/DECISIONS.md に記録している。
+ *
+ * アプリ起動のたびにassetsから読み込むが、内容は不変かつ数百件規模までは軽量なため
+ * Hiltの [Singleton] として一度だけ読み込み、以後はメモリ上のリストを使い回す。
  */
-object SubscriptionCatalog {
-
-    val services: List<PresetService> = listOf(
-        // 動画
-        PresetService("netflix", "Netflix", "https://www.netflix.com", SubscriptionCategory.VIDEO),
-        PresetService("amazon_prime", "Amazon Prime", "https://www.amazon.co.jp/prime", SubscriptionCategory.VIDEO),
-        PresetService("disney_plus", "Disney+", "https://www.disneyplus.com", SubscriptionCategory.VIDEO),
-        PresetService("hulu", "Hulu", "https://www.hulu.jp", SubscriptionCategory.VIDEO),
-        PresetService("u_next", "U-NEXT", "https://video.unext.jp", SubscriptionCategory.VIDEO),
-        PresetService("abema_premium", "ABEMAプレミアム", "https://abema.tv", SubscriptionCategory.VIDEO),
-        PresetService("youtube_premium", "YouTube Premium", "https://www.youtube.com/premium", SubscriptionCategory.VIDEO),
-        PresetService("apple_tv_plus", "Apple TV+", "https://tv.apple.com", SubscriptionCategory.VIDEO),
-
-        // 音楽
-        PresetService("spotify", "Spotify", "https://www.spotify.com", SubscriptionCategory.MUSIC),
-        PresetService("apple_music", "Apple Music", "https://music.apple.com", SubscriptionCategory.MUSIC),
-        PresetService("amazon_music_unlimited", "Amazon Music Unlimited", "https://music.amazon.co.jp", SubscriptionCategory.MUSIC),
-        PresetService("line_music", "LINE MUSIC", "https://music.line.me", SubscriptionCategory.MUSIC),
-        PresetService("youtube_music_premium", "YouTube Music Premium", "https://music.youtube.com", SubscriptionCategory.MUSIC),
-
-        // ゲーム
-        PresetService("nintendo_switch_online", "Nintendo Switch Online", "https://www.nintendo.com/jp/nintendo-switch-online/index.html", SubscriptionCategory.GAME),
-        PresetService("playstation_plus", "PlayStation Plus", "https://store.playstation.com/ja-jp/pages/psplus", SubscriptionCategory.GAME),
-        PresetService("xbox_game_pass", "Xbox Game Pass", "https://www.xbox.com/ja-JP/xbox-game-pass", SubscriptionCategory.GAME),
-
-        // その他（クラウド・ソフトウェア系サービスもここに含める）
-        PresetService("kindle_unlimited", "Kindle Unlimited", "https://www.amazon.co.jp/kindle-unlimited", SubscriptionCategory.OTHER),
-        PresetService("audible", "Audible", "https://www.audible.co.jp", SubscriptionCategory.OTHER),
-        PresetService("chatgpt", "ChatGPT", "https://chatgpt.com", SubscriptionCategory.OTHER),
-        PresetService("claude", "Claude", "https://claude.ai", SubscriptionCategory.OTHER),
-        PresetService("icloud_plus", "iCloud+", "https://www.icloud.com", SubscriptionCategory.OTHER),
-        PresetService("google_one", "Google One", "https://one.google.com", SubscriptionCategory.OTHER),
-        PresetService("microsoft_365", "Microsoft 365", "https://www.microsoft.com/ja-jp/microsoft-365", SubscriptionCategory.OTHER),
-        PresetService("adobe_creative_cloud", "Adobe Creative Cloud", "https://www.adobe.com/jp/creativecloud.html", SubscriptionCategory.OTHER),
-        PresetService("dropbox", "Dropbox", "https://www.dropbox.com", SubscriptionCategory.OTHER),
-    )
+@Singleton
+class SubscriptionCatalog @Inject constructor(
+    @ApplicationContext context: Context,
+) {
+    val services: List<PresetService> = runCatching {
+        context.assets.open(ASSET_FILE_NAME).bufferedReader().use { it.readText() }
+    }.mapCatching { json -> SubscriptionCatalogLoader.parse(json) }
+        .getOrElse { error ->
+            Log.w(TAG, "サービスカタログの読み込みに失敗しました", error)
+            emptyList()
+        }
 
     fun findById(id: String): PresetService? = services.find { it.id == id }
 

@@ -4,5 +4,8 @@ enum class SubscriptionCategory {
     VIDEO,
     MUSIC,
     GAME,
+    AI,
+    BOOKS,
+    WORK,
     OTHER,
 }
