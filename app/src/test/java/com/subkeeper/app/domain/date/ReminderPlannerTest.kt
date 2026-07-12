@@ -76,4 +76,32 @@ class ReminderPlannerTest {
         val result = ReminderPlanner.upcomingReminders(nextRenewalDate, emptySet(), today)
         assertEquals(emptyList<ReminderPlan>(), result)
     }
+
+    @Test
+    fun `カスタム2日ごとのような短周期では過去になる通知だけがスキップされる`() {
+        // 契約開始日が今日で2日ごと更新の場合、次回更新日は today+2。
+        // 1週間前・3日前は today より前になるためスキップされ、前日のみ残る。
+        val today = LocalDate.of(2026, 7, 12)
+        val nextRenewalDate = today.plusDays(2)
+        val result = ReminderPlanner.upcomingReminders(
+            nextRenewalDate,
+            setOf(ReminderOffset.ONE_WEEK_BEFORE, ReminderOffset.THREE_DAYS_BEFORE, ReminderOffset.ONE_DAY_BEFORE),
+            today,
+        )
+        assertEquals(listOf(ReminderPlan(nextRenewalDate.minusDays(1), ReminderOffset.ONE_DAY_BEFORE)), result)
+    }
+
+    @Test
+    fun `カスタム1日ごとの短周期では前日通知が今日の日付として計画される`() {
+        // 次回更新日が today+1 の場合、前日通知(today+1-1=today)は「今日」として残る。
+        // 1週間前・3日前は today より前になるため除外される。
+        val today = LocalDate.of(2026, 7, 12)
+        val nextRenewalDate = today.plusDays(1)
+        val result = ReminderPlanner.upcomingReminders(
+            nextRenewalDate,
+            setOf(ReminderOffset.ONE_WEEK_BEFORE, ReminderOffset.THREE_DAYS_BEFORE, ReminderOffset.ONE_DAY_BEFORE),
+            today,
+        )
+        assertEquals(listOf(ReminderPlan(today, ReminderOffset.ONE_DAY_BEFORE)), result)
+    }
 }

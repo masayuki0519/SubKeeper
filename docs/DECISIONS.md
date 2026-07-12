@@ -5,6 +5,78 @@
 `com.subkeeper.app` を採用。ユーザーに3案（`com.subkeeper.app` / `dev.subkeeper.mobile` /
 `io.github.<user>.subkeeper`）を提示し、シンプルさを理由に選定された。
 
+## 同日計算バグの修正：受理条件を「今日以上」から「今日より後」へ
+
+実機確認で、契約開始日を今日にすると次回更新日プレビューが正しく反映されない不具合が
+報告された。原因は `RenewalDateCalculator.nextRenewalDate()` の受理条件が
+`!candidate.isBefore(today)`（today以上なら受理）になっており、契約開始日が
+ちょうど今日の場合（cycle0の候補がtodayと等しい）や、過去の契約開始日から計算した
+更新日がちょうど今日に一致する場合に、today自身をそのまま返してしまっていたこと。
+
+受理条件を `candidate.isAfter(today)`（todayより後なら受理）に変更し、
+ループの停止条件も `!candidate.isAfter(today)` に統一した。これにより
+「次回更新日は常にtodayより後」という不変条件が保証される。
+
+## 更新頻度「カスタム」の追加：RenewalIntervalによる月/日の分離
+
+更新頻度に「カスタム」（日・週・か月・年の任意間隔）を追加するにあたり、
+既存の `RenewalFrequency` enumに `months: Int` プロパティを持たせる方式は
+「カスタム」を表現できない（値が可変のため）ため廃止し、代わりに
+`domain/date/RenewalInterval`（`sealed class`、`Months(count)` / `Days(count)`）を
+導入した。`RenewalFrequency` は `MONTHLY/QUARTERLY/YEARLY/CUSTOM` の4値のまま
+enum自体を肥大化させず、`Subscription` 側に `customIntervalValue: Int?` /
+`customIntervalUnit: CustomIntervalUnit?` を追加し、`RenewalInterval.of(frequency,
+customIntervalValue, customIntervalUnit)` で実際の計算用インターバルへ変換する
+構造にした（要件の「preset frequency / custom interval value / custom interval unit
+を分けて保持する」という指示に対応）。
+
+- 月・年単位（`MONTH`→`Months(value)`, `YEAR`→`Months(value*12)`）は既存の
+  月末維持ロジック（`RenewalDateCalculator`）をそのまま利用する
+- 日・週単位（`DAY`→`Days(value)`, `WEEK`→`Days(value*7)`）は単純な日数加算で計算する
+- `AmountConverter` も `RenewalFrequency` ではなく `RenewalInterval` を受け取る形に
+  変更した。月額換算は `price / interval.count`（Months）、年額換算は
+  `price * 12 / interval.count` とすることで、1/3/12か月のような「12の約数」で
+  なくても（例: 5か月ごと）正しい比率で換算できる。日・週単位は1か月=30日・
+  1年=365日とみなして概算する
+
+## 短周期カスタムでのリマインド除外：既存のReminderPlannerロジックが無改修で対応
+
+「2日ごと更新で1週間前通知は設定せず前日通知のみ」という要件は、
+`ReminderPlanner.upcomingReminders()` が既に持っていた
+`.filter { !it.notifyDate.isBefore(today) }`（today以降の通知日のみ残す）
+というフィルタで無改修のまま満たされることを確認した。次回更新日は同日計算バグの
+修正により常にtodayより後になるため、短い周期では「1週間前」「3日前」の通知日が
+today以前（過去）になり自動的に除外され、「前日」だけが生き残る。
+`ReminderPlannerTest` にこの挙動を明示するテストを追加した。
+
+## サービスカタログの拡充方針：現状は据え置き、50件超の規模になったらJSON化を検討
+
+現在 `catalog/SubscriptionCatalog` はKotlinコード内の `List<PresetService>`
+リテラルとして約25件を管理している。50件・100件規模への拡張を見据えた場合の
+考察は以下の通り（今回は追加実装をせず方針確認のみ）。
+
+- 現状の規模（〜30件程度）ではコード内リストのままで十分に見通しが良く、
+  型安全（コンパイル時にIDの重複や必須フィールド欠落を検出できる）というメリットが
+  JSON化のコストを上回る
+- 100件規模になると、1ファイルの見通しの悪さ・差分レビューのしにくさが問題になり
+  始めるため、その時点で `assets/catalog/services.json` 等へ切り出し、アプリ起動時に
+  パースする方式への移行を検討する価値がある。ただし型安全性を失う代わりに、
+  Kotlinの再ビルドなしでカタログ更新ができる利点があるため、将来的にリモート配信
+  （サーバーから最新カタログを取得）を検討するタイミングで見直すのが合理的
+- どちらの方式でも `PresetService` （id, 表示名, URL, カテゴリ）という
+  データ構造自体は変わらないため、移行時の影響範囲は
+  `SubscriptionCatalog.services` の生成方法（コードリテラル→JSONパース）に限定され、
+  `search()` / `findById()` などの呼び出し側APIは変更不要
+
+## Room Migration v3 → v4：カスタム周期列の追加は非破壊
+
+`customIntervalValue` / `customIntervalUnit` は新規追加のnullable列であり、
+既存行（frequencyは常にMONTHLY/QUARTERLY/YEARLYのいずれか）にとって意味のある
+値を後から導出する必要が無いため、単純な `ALTER TABLE ADD COLUMN` で
+既存データを一切破棄せずに移行できた。v2→v3で行った破壊的Migrationは
+「契約開始日という従来存在しなかった情報を安全に補完できなかった」例外的な
+ケースであり、今後もMigrationは可能な限り非破壊（ADD COLUMNなど）を基本方針とする。
+
 ## 登録・編集画面のスクロール：Column + verticalScroll + imePadding
 
 実機で、入力項目が画面に収まらず縦スクロールもできないため保存ボタンを押せない

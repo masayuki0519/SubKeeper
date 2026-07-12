@@ -10,7 +10,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * スキーマ変更時は version を上げ、[AppDatabase.Companion] の Migration を追加すること。
  * exportSchema は ksp { arg("room.schemaLocation", ...) } により app/schemas 配下に出力される。
  */
-@Database(entities = [SubscriptionEntity::class], version = 3, exportSchema = true)
+@Database(entities = [SubscriptionEntity::class], version = 4, exportSchema = true)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun subscriptionDao(): SubscriptionDao
@@ -61,6 +61,24 @@ abstract class AppDatabase : RoomDatabase() {
                         "`category` TEXT NOT NULL, " +
                         "`reminderOffsets` TEXT NOT NULL)",
                 )
+            }
+        }
+
+        /**
+         * v3 -> v4: 更新頻度に「カスタム」（任意の日数・週数・か月数・年数）を追加するため、
+         * customIntervalValue / customIntervalUnit の2列を追加する。
+         *
+         * どちらも新規追加のnullable列であり、既存行（frequencyは常に
+         * MONTHLY/QUARTERLY/YEARLYのいずれか）にとって意味のある値を後から
+         * 導出する必要が無いため、単純な ALTER TABLE ADD COLUMN で既存データを
+         * 一切破棄せずに移行できる。今後のMigrationも、今回のように既存データを
+         * 破棄しない設計を基本方針とする（v2->v3の破壊的Migrationは契約開始日という
+         * 従来存在しなかった情報を安全に補完できなかった例外的なケースだった）。
+         */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE subscriptions ADD COLUMN customIntervalValue INTEGER")
+                db.execSQL("ALTER TABLE subscriptions ADD COLUMN customIntervalUnit TEXT")
             }
         }
     }

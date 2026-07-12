@@ -318,3 +318,71 @@ Phase 4の変更（Compose UIテスト追加、toggleable修正、WorkManagerテ
 ### Git
 
 この変更はユーザーの指示を確認のうえコミットする。
+
+## 2026-07-12: 同日計算バグの修正・更新頻度「カスタム」の追加
+
+実機確認の結果報告を受け、契約開始日が今日の場合に次回更新日プレビューが
+正しく更新されない不具合の修正と、更新頻度「カスタム」（任意の日数・週数・
+か月数・年数）の追加を実施した。
+
+### 1. 同日計算バグの修正
+
+- `RenewalDateCalculator.nextRenewalDate()` の受理条件が `!candidate.isBefore(today)`
+  （today以上なら採用）になっており、契約開始日が今日ちょうどの場合や、過去の
+  契約開始日から計算した更新日がtodayと一致する場合に、todayそのものを
+  次回更新日として返してしまっていた
+- 受理条件を `candidate.isAfter(today)`（todayより後のみ採用）に変更し、
+  ループ条件も `!candidate.isAfter(today)` に合わせて修正。これにより次回更新日は
+  常に「今日より後」になることを保証する
+- 回帰テストとして、契約開始日=今日（1か月/3か月/1年ごと）、過去の契約開始日から
+  ちょうどtodayに一致するケース、月末契約・うるう日契約でtodayが計算上の
+  更新日と一致するケースを追加した
+
+### 2. 更新頻度「カスタム」の追加
+
+- `RenewalFrequency` enumは `MONTHLY`/`QUARTERLY`/`YEARLY`/`CUSTOM` のみとし、
+  肥大化させない方針を維持。実際の日付計算は新設した `RenewalInterval`
+  （`Months(count)`/`Days(count)` の sealed class、`domain/date`配下）に一本化した
+- `Subscription`/`SubscriptionEntity` に `customIntervalValue: Int?` /
+  `customIntervalUnit: CustomIntervalUnit?`（`DAY`/`WEEK`/`MONTH`/`YEAR`）の
+  2つのnullable列を追加。frequency=CUSTOM以外では常にnull
+- `RenewalInterval.of(frequency, customIntervalValue, customIntervalUnit)` で
+  frequencyと2つのカスタム列から計算用の `RenewalInterval` を組み立てる。
+  週は7日換算、年は12か月換算としてMonths/Daysに正規化するため、
+  `RenewalDateCalculator`/`AmountConverter` 側の変更は最小限で済んだ
+- Room を version 3→4 へ上げ、`MIGRATION_3_4` で `ALTER TABLE ADD COLUMN` のみの
+  非破壊的Migrationを実施（既存データを保持）。以後も破壊的Migrationは
+  避ける方針とし、v2→v3の破壊的Migrationは未リリース時点の例外であったことを
+  docs/DECISIONS.mdに明記した
+- 登録・編集画面の更新頻度チップ行の右端に「カスタム」が追加され（既存の
+  `RenewalFrequency.entries` を回すロジックのみで対応）、選択時のみ間隔の数値
+  入力欄（1〜999、数字以外は自動除去）と単位選択チップ（日/週/か月/年）を表示する
+- 一覧・サマリー表示は `Subscription.renewalScheduleLabel()` で
+  「14日ごと」「2週間ごと」のように表示。`AmountConverter`/
+  `ReconciliationWorker`/`SubscriptionListViewModel` は `subscription.renewalInterval`
+  拡張プロパティ経由で `RenewalInterval` を受け取るよう修正した
+- 通知（`ReminderPlanner`）は、`notifyDate` が今日以降かどうかで判定する既存ロジックが
+  そのまま短周期カスタムにも対応できることを確認し、コード変更は行わずテストのみ追加した
+  （例: 2日ごと更新では1週間前・3日前が自動的に除外され、前日のみ通知される）
+
+### 検証方法
+
+日付計算（同日判定、カスタム周期の月末維持・うるう年処理）はKotlinテストを書く前に、
+Android Studio同梱JBRの`javac`/`java`で計算結果を独立に検証し、その出力をテストの
+期待値としてそのまま採用した（過去のセッションから継続している手法）。
+
+### 既存サービスカタログ拡充の調査（設計確認のみ、実装なし）
+
+現状のカタログ管理方法・追加手順・カテゴリ/URL管理・50〜100件規模への拡張性・
+JSON化の要否について調査し、docs/DECISIONS.mdに方針を記録した
+（今回はカスタム周期・同日バグ修正を優先し、カタログ自体の変更は行っていない）。
+
+### ビルド・テスト結果
+
+- `assembleDebug`: BUILD SUCCESSFUL
+- `testDebugUnitTest`: 153 tests, 0 failures
+- `lintDebug`: BUILD SUCCESSFUL, Error 0 / Warning 63
+
+### Git
+
+4件目のコミット（`feat: add custom renewal intervals and fix same-day calculation`）を作成。pushは未実施。

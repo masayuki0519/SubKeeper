@@ -1,7 +1,9 @@
 package com.subkeeper.app.ui.common
 
+import com.subkeeper.app.data.model.CustomIntervalUnit
 import com.subkeeper.app.data.model.ReminderOffset
 import com.subkeeper.app.data.model.RenewalFrequency
+import com.subkeeper.app.data.model.Subscription
 import com.subkeeper.app.data.model.SubscriptionCategory
 import java.time.Instant
 import java.time.LocalDate
@@ -24,6 +26,30 @@ fun RenewalFrequency.displayLabel(): String = when (this) {
     RenewalFrequency.MONTHLY -> "1か月ごと"
     RenewalFrequency.QUARTERLY -> "3か月ごと"
     RenewalFrequency.YEARLY -> "1年ごと"
+    RenewalFrequency.CUSTOM -> "カスタム"
+}
+
+fun CustomIntervalUnit.displayLabel(): String = when (this) {
+    CustomIntervalUnit.DAY -> "日"
+    CustomIntervalUnit.WEEK -> "週間"
+    CustomIntervalUnit.MONTH -> "か月"
+    CustomIntervalUnit.YEAR -> "年"
+}
+
+/**
+ * 更新頻度の完全な説明ラベル（例: 「14日ごと」「2週間ごと」）。
+ * カスタム周期の値・単位を含む具体的な間隔を表示する用途で使う
+ * （選択肢チップには [RenewalFrequency.displayLabel] を使う）。
+ */
+fun Subscription.renewalScheduleLabel(): String = when (frequency) {
+    RenewalFrequency.MONTHLY -> "1か月ごと"
+    RenewalFrequency.QUARTERLY -> "3か月ごと"
+    RenewalFrequency.YEARLY -> "1年ごと"
+    RenewalFrequency.CUSTOM -> {
+        val value = customIntervalValue
+        val unit = customIntervalUnit
+        if (value == null || unit == null) "カスタム" else "${value}${unit.displayLabel()}ごと"
+    }
 }
 
 fun SubscriptionCategory.displayLabel(): String = when (this) {

@@ -18,6 +18,10 @@ data class Subscription(
      */
     val nextRenewalDate: LocalDate,
     val frequency: RenewalFrequency,
+    /** [frequency] が [RenewalFrequency.CUSTOM] の場合のみ使用する間隔の数値（例: 14）。 */
+    val customIntervalValue: Int? = null,
+    /** [frequency] が [RenewalFrequency.CUSTOM] の場合のみ使用する間隔の単位（例: 日）。 */
+    val customIntervalUnit: CustomIntervalUnit? = null,
     val memo: String = "",
     /** プリセットカタログから選択した場合の [com.subkeeper.app.catalog.PresetService.id]。手入力の場合は null。 */
     val serviceId: String? = null,

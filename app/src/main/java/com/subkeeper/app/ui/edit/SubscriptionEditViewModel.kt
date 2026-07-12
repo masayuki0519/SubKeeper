@@ -4,12 +4,14 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.subkeeper.app.catalog.PendingServiceSelection
+import com.subkeeper.app.data.model.CustomIntervalUnit
 import com.subkeeper.app.data.model.ReminderOffset
 import com.subkeeper.app.data.model.RenewalFrequency
 import com.subkeeper.app.data.model.Subscription
 import com.subkeeper.app.data.model.SubscriptionCategory
 import com.subkeeper.app.data.repository.SubscriptionRepository
 import com.subkeeper.app.domain.date.RenewalDateCalculator
+import com.subkeeper.app.domain.date.RenewalInterval
 import com.subkeeper.app.domain.url.WebsiteUrlValidator
 import com.subkeeper.app.notification.NotificationScheduler
 import com.subkeeper.app.ui.navigation.Screen
@@ -58,6 +60,8 @@ class SubscriptionEditViewModel @Inject constructor(
                             priceText = subscription.price.toString(),
                             contractStartDate = subscription.contractStartDate,
                             frequency = subscription.frequency,
+                            customIntervalValueText = subscription.customIntervalValue?.toString().orEmpty(),
+                            customIntervalUnit = subscription.customIntervalUnit ?: CustomIntervalUnit.MONTH,
                             memo = subscription.memo,
                             serviceId = subscription.serviceId,
                             websiteUrl = subscription.websiteUrl.orEmpty(),
@@ -84,7 +88,16 @@ class SubscriptionEditViewModel @Inject constructor(
     }
 
     fun onFrequencyChange(frequency: RenewalFrequency) {
-        _uiState.update { it.copy(frequency = frequency) }
+        _uiState.update { it.copy(frequency = frequency, customIntervalError = false) }
+    }
+
+    fun onCustomIntervalValueChange(value: String) {
+        val filtered = value.filter { it.isDigit() }.take(3)
+        _uiState.update { it.copy(customIntervalValueText = filtered, customIntervalError = false) }
+    }
+
+    fun onCustomIntervalUnitChange(unit: CustomIntervalUnit) {
+        _uiState.update { it.copy(customIntervalUnit = unit, customIntervalError = false) }
     }
 
     fun onMemoChange(value: String) {
@@ -114,21 +127,25 @@ class SubscriptionEditViewModel @Inject constructor(
         val normalizedUrl = WebsiteUrlValidator.normalize(state.websiteUrl)
         val urlValid = state.websiteUrl.isBlank() || normalizedUrl != null
         val startDateValid = !state.contractStartDate.isAfter(today)
+        val customInterval = if (state.frequency == RenewalFrequency.CUSTOM) state.resolvedCustomInterval else null
+        val customIntervalValid = state.frequency != RenewalFrequency.CUSTOM || customInterval != null
 
-        if (!nameValid || !priceValid || !urlValid || !startDateValid) {
+        if (!nameValid || !priceValid || !urlValid || !startDateValid || !customIntervalValid) {
             _uiState.update {
                 it.copy(
                     serviceNameError = !nameValid,
                     priceError = !priceValid,
                     websiteUrlError = !urlValid,
                     contractStartDateError = !startDateValid,
+                    customIntervalError = !customIntervalValid,
                 )
             }
             return
         }
 
         viewModelScope.launch {
-            val nextRenewalDate = RenewalDateCalculator.nextRenewalDate(state.contractStartDate, state.frequency, today)
+            val interval = customInterval ?: RenewalInterval.of(state.frequency, null, null)
+            val nextRenewalDate = RenewalDateCalculator.nextRenewalDate(state.contractStartDate, interval, today)
             val subscription = Subscription(
                 id = state.id ?: 0,
                 serviceName = state.serviceName.trim(),
@@ -136,6 +153,8 @@ class SubscriptionEditViewModel @Inject constructor(
                 contractStartDate = state.contractStartDate,
                 nextRenewalDate = nextRenewalDate,
                 frequency = state.frequency,
+                customIntervalValue = if (state.frequency == RenewalFrequency.CUSTOM) state.customIntervalValueText.toInt() else null,
+                customIntervalUnit = if (state.frequency == RenewalFrequency.CUSTOM) state.customIntervalUnit else null,
                 memo = state.memo.trim(),
                 serviceId = state.serviceId,
                 websiteUrl = normalizedUrl,

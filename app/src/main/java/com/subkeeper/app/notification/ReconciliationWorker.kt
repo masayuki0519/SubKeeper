@@ -6,6 +6,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.subkeeper.app.data.repository.SubscriptionRepository
 import com.subkeeper.app.domain.date.RenewalDateCalculator
+import com.subkeeper.app.domain.date.renewalInterval
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.time.LocalDate
@@ -32,7 +33,7 @@ class ReconciliationWorker @AssistedInject constructor(
         subscriptions.forEach { subscription ->
             val upcoming = RenewalDateCalculator.nextRenewalDate(
                 subscription.contractStartDate,
-                subscription.frequency,
+                subscription.renewalInterval,
                 today,
             )
             val reconciled = if (upcoming != subscription.nextRenewalDate) {

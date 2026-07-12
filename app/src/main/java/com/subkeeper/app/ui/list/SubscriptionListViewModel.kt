@@ -7,6 +7,7 @@ import com.subkeeper.app.data.model.Subscription
 import com.subkeeper.app.data.model.SubscriptionCategory
 import com.subkeeper.app.data.repository.SubscriptionRepository
 import com.subkeeper.app.domain.date.RenewalDateCalculator
+import com.subkeeper.app.domain.date.renewalInterval
 import com.subkeeper.app.domain.money.AmountConverter
 import com.subkeeper.app.notification.NotificationScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -85,8 +86,8 @@ class SubscriptionListViewModel @Inject constructor(
 
         val summary = SubscriptionSummaryUiState(
             count = subscriptions.size,
-            monthlyTotal = subscriptions.sumOf { AmountConverter.toMonthlyEquivalent(it.price, it.frequency) },
-            yearlyTotal = subscriptions.sumOf { AmountConverter.toYearlyEquivalent(it.price, it.frequency) },
+            monthlyTotal = subscriptions.sumOf { AmountConverter.toMonthlyEquivalent(it.price, it.renewalInterval) },
+            yearlyTotal = subscriptions.sumOf { AmountConverter.toYearlyEquivalent(it.price, it.renewalInterval) },
             thisMonthTotal = thisMonthItems.sumOf { it.subscription.price },
         )
 

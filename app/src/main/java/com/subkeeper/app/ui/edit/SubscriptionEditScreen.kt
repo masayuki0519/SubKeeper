@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.subkeeper.app.data.model.CustomIntervalUnit
 import com.subkeeper.app.data.model.ReminderOffset
 import com.subkeeper.app.data.model.RenewalFrequency
 import com.subkeeper.app.data.model.SubscriptionCategory
@@ -150,10 +151,39 @@ fun SubscriptionEditScreen(
                 allOptionLabel = null,
             )
 
-            if (!uiState.contractStartDateError) {
+            if (uiState.frequency == RenewalFrequency.CUSTOM) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.Top) {
+                    OutlinedTextField(
+                        value = uiState.customIntervalValueText,
+                        onValueChange = viewModel::onCustomIntervalValueChange,
+                        label = { Text("間隔") },
+                        isError = uiState.customIntervalError,
+                        supportingText = {
+                            if (uiState.customIntervalError) Text("1〜$MAX_CUSTOM_INTERVAL_VALUE の数値を入力してください")
+                        },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1.4f)) {
+                        SingleLineFilterChipRow(
+                            options = CustomIntervalUnit.entries,
+                            selectedOption = uiState.customIntervalUnit,
+                            onOptionSelected = { it?.let(viewModel::onCustomIntervalUnitChange) },
+                            optionLabel = { it.displayLabel() },
+                            allOptionLabel = null,
+                        )
+                    }
+                }
+            }
+
+            val previewDate = uiState.previewNextRenewalDate
+            if (!uiState.contractStartDateError && previewDate != null) {
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    "次回更新日: ${uiState.previewNextRenewalDate.toDisplayString()}（自動計算）",
+                    "次回更新日: ${previewDate.toDisplayString()}（自動計算）",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )

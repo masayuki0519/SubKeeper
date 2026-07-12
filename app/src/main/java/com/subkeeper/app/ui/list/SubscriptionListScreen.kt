@@ -59,6 +59,7 @@ import com.subkeeper.app.ui.common.SingleLineFilterChipRow
 import com.subkeeper.app.ui.common.displayLabel
 import com.subkeeper.app.ui.common.openWebsite
 import com.subkeeper.app.ui.common.rememberNotificationPermissionState
+import com.subkeeper.app.ui.common.renewalScheduleLabel
 import com.subkeeper.app.ui.common.toDisplayString
 import com.subkeeper.app.ui.common.toYenLabel
 
@@ -331,7 +332,7 @@ private fun SubscriptionCard(
                 Text(text = item.subscription.serviceName, style = MaterialTheme.typography.titleLarge)
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "${item.subscription.price.toYenLabel()} ・ ${item.subscription.frequency.displayLabel()}",
+                    text = "${item.subscription.price.toYenLabel()} ・ ${item.subscription.renewalScheduleLabel()}",
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 Text(

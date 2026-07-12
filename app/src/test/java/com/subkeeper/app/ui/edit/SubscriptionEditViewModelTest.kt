@@ -3,6 +3,7 @@ package com.subkeeper.app.ui.edit
 import androidx.lifecycle.SavedStateHandle
 import com.subkeeper.app.catalog.PendingServiceSelection
 import com.subkeeper.app.catalog.PresetService
+import com.subkeeper.app.data.model.CustomIntervalUnit
 import com.subkeeper.app.data.model.ReminderOffset
 import com.subkeeper.app.data.model.RenewalFrequency
 import com.subkeeper.app.data.model.Subscription
@@ -374,5 +375,163 @@ class SubscriptionEditViewModelTest {
             setOf(ReminderOffset.ONE_DAY_BEFORE, ReminderOffset.THREE_DAYS_BEFORE),
             scheduler.scheduledSubscriptions.first().reminderOffsets,
         )
+    }
+
+    // --- カスタム更新頻度 ---
+
+    @Test
+    fun `カスタム14日を選択して保存すると正しく保存される`() = runTest(dispatcher) {
+        val (viewModel, repository, _) = newViewModel()
+        var saved = false
+
+        viewModel.onServiceNameChange("Netflix")
+        viewModel.onPriceChange("1500")
+        viewModel.onContractStartDateChange(LocalDate.of(2026, 7, 12))
+        viewModel.onFrequencyChange(RenewalFrequency.CUSTOM)
+        viewModel.onCustomIntervalValueChange("14")
+        viewModel.onCustomIntervalUnitChange(CustomIntervalUnit.DAY)
+        viewModel.save { saved = true }
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(saved)
+        val stored = repository.current.first()
+        assertEquals(RenewalFrequency.CUSTOM, stored.frequency)
+        assertEquals(14, stored.customIntervalValue)
+        assertEquals(CustomIntervalUnit.DAY, stored.customIntervalUnit)
+        assertEquals(LocalDate.of(2026, 7, 26), stored.nextRenewalDate)
+    }
+
+    @Test
+    fun `カスタム2週間を選択して保存すると14日ごとと同じ次回更新日になる`() = runTest(dispatcher) {
+        val (viewModel, repository, _) = newViewModel()
+        var saved = false
+
+        viewModel.onServiceNameChange("Netflix")
+        viewModel.onPriceChange("1500")
+        viewModel.onContractStartDateChange(LocalDate.of(2026, 7, 12))
+        viewModel.onFrequencyChange(RenewalFrequency.CUSTOM)
+        viewModel.onCustomIntervalValueChange("2")
+        viewModel.onCustomIntervalUnitChange(CustomIntervalUnit.WEEK)
+        viewModel.save { saved = true }
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(saved)
+        val stored = repository.current.first()
+        assertEquals(2, stored.customIntervalValue)
+        assertEquals(CustomIntervalUnit.WEEK, stored.customIntervalUnit)
+        assertEquals(LocalDate.of(2026, 7, 26), stored.nextRenewalDate)
+    }
+
+    @Test
+    fun `カスタム6か月を選択すると月末維持仕様が適用される`() = runTest(dispatcher) {
+        val (viewModel, repository, _) = newViewModel()
+        var saved = false
+
+        viewModel.onServiceNameChange("Netflix")
+        viewModel.onPriceChange("1500")
+        viewModel.onContractStartDateChange(LocalDate.of(2025, 1, 31))
+        viewModel.onFrequencyChange(RenewalFrequency.CUSTOM)
+        viewModel.onCustomIntervalValueChange("6")
+        viewModel.onCustomIntervalUnitChange(CustomIntervalUnit.MONTH)
+        viewModel.save { saved = true }
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(saved)
+        // 2025/1/31起点、6か月ごと: 7/31 -> 2026/1/31 -> 7/31 -> ...（月末維持）
+        val stored = repository.current.first()
+        assertTrue(stored.nextRenewalDate.dayOfMonth == 31 || stored.nextRenewalDate.dayOfMonth == stored.nextRenewalDate.lengthOfMonth())
+    }
+
+    @Test
+    fun `カスタム選択時に間隔が未入力だと保存されずエラーになる`() = runTest(dispatcher) {
+        val (viewModel, repository, _) = newViewModel()
+        var saved = false
+
+        viewModel.onServiceNameChange("Netflix")
+        viewModel.onPriceChange("1500")
+        viewModel.onFrequencyChange(RenewalFrequency.CUSTOM)
+        viewModel.save { saved = true }
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertFalse(saved)
+        assertTrue(repository.current.isEmpty())
+        assertTrue(viewModel.uiState.value.customIntervalError)
+    }
+
+    @Test
+    fun `カスタム選択時に0を入力すると保存されずエラーになる`() = runTest(dispatcher) {
+        val (viewModel, repository, _) = newViewModel()
+        var saved = false
+
+        viewModel.onServiceNameChange("Netflix")
+        viewModel.onPriceChange("1500")
+        viewModel.onFrequencyChange(RenewalFrequency.CUSTOM)
+        viewModel.onCustomIntervalValueChange("0")
+        viewModel.save { saved = true }
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertFalse(saved)
+        assertTrue(repository.current.isEmpty())
+        assertTrue(viewModel.uiState.value.customIntervalError)
+    }
+
+    @Test
+    fun `カスタム間隔の入力欄は数字以外を入力できない`() = runTest(dispatcher) {
+        val (viewModel, _, _) = newViewModel()
+
+        viewModel.onCustomIntervalValueChange("-5")
+
+        // 数字以外の文字（符号含む）はフィルタで除去される
+        assertEquals("5", viewModel.uiState.value.customIntervalValueText)
+    }
+
+    @Test
+    fun `カスタム間隔は3桁を超えて入力できない`() = runTest(dispatcher) {
+        val (viewModel, _, _) = newViewModel()
+
+        viewModel.onCustomIntervalValueChange("12345")
+
+        assertEquals("123", viewModel.uiState.value.customIntervalValueText)
+    }
+
+    @Test
+    fun `カスタム選択以外に戻すとカスタムのバリデーションは無視される`() = runTest(dispatcher) {
+        val (viewModel, repository, _) = newViewModel()
+        var saved = false
+
+        viewModel.onServiceNameChange("Netflix")
+        viewModel.onPriceChange("1500")
+        viewModel.onFrequencyChange(RenewalFrequency.CUSTOM)
+        viewModel.onFrequencyChange(RenewalFrequency.MONTHLY)
+        viewModel.save { saved = true }
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(saved)
+        assertEquals(1, repository.current.size)
+    }
+
+    @Test
+    fun `既存のカスタム周期の登録を編集画面で開くと入力欄に反映される`() = runTest(dispatcher) {
+        val existing = Subscription(
+            id = 9,
+            serviceName = "自宅ジム",
+            price = 3_000,
+            contractStartDate = LocalDate.of(2026, 7, 12),
+            nextRenewalDate = LocalDate.of(2026, 7, 26),
+            frequency = RenewalFrequency.CUSTOM,
+            customIntervalValue = 14,
+            customIntervalUnit = CustomIntervalUnit.DAY,
+            memo = "",
+        )
+        val (viewModel, _, _) = newViewModel(
+            repository = FakeSubscriptionRepository(listOf(existing)),
+            subscriptionId = 9,
+        )
+        dispatcher.scheduler.advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(RenewalFrequency.CUSTOM, state.frequency)
+        assertEquals("14", state.customIntervalValueText)
+        assertEquals(CustomIntervalUnit.DAY, state.customIntervalUnit)
     }
 }

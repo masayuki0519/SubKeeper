@@ -1,9 +1,12 @@
 # テスト計画
 
 実行方法: `./gradlew testDebugUnitTest`（全て Robolectric 対応のローカルユニットテストとして実行可能。エミュレータ不要）
-現在の結果: 119件全て成功、Error 0件。
+現在の結果: 153件全て成功、Error 0件。
 
-## 更新日計算（`RenewalDateCalculatorTest`, 21ケース）
+## 更新日計算（`RenewalDateCalculatorTest`）
+
+`RenewalFrequency` ではなく `RenewalInterval`（`Months(count)` / `Days(count)`）を
+引数に取る形へ全面書き換え。既存の月末・うるう年ケースに加え、以下を追加した。
 
 - `renewalDateForCycle`: 1か月・3か月・1年ごとの通常計算、cycle=0は契約開始日そのもの
 - 毎月更新の月末維持: 1/31起点（→2/28→3/31→4/30）、うるう年1/31起点（→2/29→3/31）、
@@ -15,7 +18,23 @@
   更新日（1か月/3か月/1年ごと）、月末契約が複数周期を経過した場合
 - `daysUntil`: 通常、当日、過去日（負数）
 
-## リマインド日程計算（`ReminderPlannerTest`, 6ケース）
+### 同日計算バグの回帰テスト（追加）
+- 契約開始日=今日の場合、1か月/3か月/1年ごとそれぞれで次回更新日が「今日+1周期」に
+  なる（今日そのものを返さない）
+- 過去の契約開始日から計算した更新日が「今日」とちょうど一致する場合、
+  次の周期まで進めた日付を返す
+- 月末契約（例: 1/31起点の毎月更新）で、今日がちょうど計算上の更新日と一致する場合も
+  次の周期（月末維持）まで進める
+- うるう日契約（2/29起点）で、今日がちょうど計算上の更新日と一致する場合も
+  次の周期まで進める
+
+### カスタム周期のテスト（追加）
+- 日単位: 14日ごと（cycle1: 7/26、cycle2: 8/9）
+- 週単位: 2週間ごと（14日ごとと同じ日付になることを確認）
+- 月単位: 6か月ごとの月末維持（1/31起点 → 7/31 → 翌1/31）
+- 年単位: 2年ごと（24か月）のうるう年処理（2/29起点 → 2026/2/28 → 2028/2/29）
+
+## リマインド日程計算（`ReminderPlannerTest`）
 
 - 1週間前・3日前・前日をすべて選択した場合は3件が計画される
 - 初期値（前日のみ）の場合は1件が計画される
@@ -23,24 +42,38 @@
 - 更新日まで1日しかない場合は前日分のみ（1週間前・3日前は既に過ぎているため除外）
 - 更新日が既に過去の場合は何も計画されない
 - 選択を解除すると何も計画されない
+- カスタム2日周期では、1週間前・3日前が今日より前になるため除外され、前日分のみ
+  計画される（既存の `!notifyDate.isBefore(today)` フィルタのみで対応でき、
+  ロジック自体の変更は不要だったことを確認するための回帰テスト）
+- カスタム1日周期では、前日の通知日が「今日」そのものと一致するが、フィルタは
+  「今日以上」（`>=`、`>` ではない）を許容するため、この場合は計画に残る
 
-## 金額換算（`AmountConverterTest`, 9ケース）
+## 金額換算（`AmountConverterTest`）
+
+`RenewalInterval` を引数に取る形へ書き換え。
 
 - 月額から年額、3か月額から月額・年額、年額から月額
 - 端数が発生する場合の四捨五入（HALF_UP）
+- カスタム周期（日単位・12で割り切れない月数など）での換算
 
 ## 通知
 
-### Room DAO（`SubscriptionDaoTest`, 4ケース、Robolectric + in-memory Room）
+### Room DAO（`SubscriptionDaoTest`、Robolectric + in-memory Room）
 - 挿入したデータの取得、`observeAll` の更新日昇順ソート、更新、削除
+- カスタム周期の `customIntervalValue`/`customIntervalUnit` を保存・取得できる
+- カスタム周期でない場合はこれらの列がnullのまま保存される
 
-### 通知スケジューラ（`WorkManagerNotificationSchedulerTest`, 6ケース、Robolectric + WorkManagerTestInitHelper）
+### 通知スケジューラ（`WorkManagerNotificationSchedulerTest`、Robolectric + WorkManagerTestInitHelper）
 - 初期値（前日のみ）選択時は1件のWorkが設定される
 - 1週間前・3日前・前日をすべて選択すると3件のWorkが設定される
 - 更新日まで1日の場合は前日分のみ設定される（1週間前・3日前は既に過ぎている）
 - 通知タイミングを変更すると古いWorkが解除され新しい選択で再設定される
 - 通知をすべて解除すると何も設定されない
 - 削除すると全てのリマインドが解除される
+- カスタム周期のサブスクリプションでも選択したリマインドが設定される
+- 2日ごとの短周期カスタムでは、過去になる1週間前・3日前の通知はスキップされ
+  前日分のみ設定される
+- カスタム周期でも `scheduleReminders()` を複数回呼び出して重複通知が発生しない
 
 ### 通知表示（`NotificationHelperTest`, 2ケース、Robolectric）
 - 通知権限がない場合は例外を投げずスキップされる
@@ -58,7 +91,7 @@
   （`Context.startActivity` がActivity以外のContextから呼ばれた場合の
   `AndroidRuntimeException` も含めて検証。詳細はdocs/DECISIONS.md）
 
-## ViewModel（`SubscriptionEditViewModelTest`, 19ケース）
+## ViewModel（`SubscriptionEditViewModelTest`）
 
 - 新規登録成功時にRepositoryとNotificationSchedulerが呼ばれる
 - サービス名・金額のバリデーション（空文字/不正値は保存されない）
@@ -74,6 +107,20 @@
 - リマインド初期値は前日のみ、複数選択・解除ができる
 - 選択したリマインド設定が保存内容・通知スケジューラへの引き渡しに反映される
 - 既存登録の編集時に通知選択を変更すると再設定される
+
+### カスタム周期の入力・保存（追加）
+- カスタム14日ごとで保存すると `customIntervalValue=14, customIntervalUnit=DAY` で
+  保存され、次回更新日が正しく計算される
+- カスタム2週間ごとで保存すると、14日ごとと同じ次回更新日になる
+- カスタム6か月ごとの月末契約は、更新後も月末を維持する（「今日」に依存する
+  ため、保存結果は `dayOfMonth==31 || dayOfMonth==その月の最終日` の緩い条件で検証）
+- カスタム間隔が空文字の場合はエラーとなり保存されない
+- カスタム間隔が0の場合はエラーとなり保存されない
+- カスタム間隔の入力は数字以外を除去する（例: "-5" → "5"）
+- カスタム間隔の入力は3桁（999）で桁数を打ち切る（例: "12345" → "123"）
+- 更新頻度をカスタムから他へ切り替えると、カスタム間隔のバリデーションは無視される
+- 既存のカスタム周期サブスクリプションを編集画面で開くと、間隔の数値・単位が
+  正しく画面状態へ復元される
 
 ## ViewModel（`SubscriptionListViewModelTest`, 9ケース、Turbineを使用）
 
@@ -109,11 +156,17 @@
 - 検索クエリ・カテゴリでの絞り込み
 - プリセット選択/手入力選択がPendingServiceSelectionに正しく反映される
 
-### Room Migration（`AppDatabaseMigrationTest`, 2ケース、MigrationTestHelper）
+### Room Migration（`AppDatabaseMigrationTest`、MigrationTestHelper）
 - v1で作成したデータがMIGRATION_1_2適用後も保持される
   （新規カラムcategoryが既定値'OTHER'で初期化され、serviceId/websiteUrlはnullになる）
 - v2→v3のMigrationはテーブルを再作成し、CLOUDカテゴリを含む既存データを破棄する
-  （契約開始日を安全に補完できないため。新スキーマの列が正しく作成されることも確認）
+  （契約開始日を安全に補完できないため。新スキーマの列が正しく作成されることも確認。
+  本アプリは未リリースのため許容した例外的な対応であり、以後は非破壊的な
+  Migrationを方針とする）
+- v3→v4のMigration（カスタム周期カラムの追加）は `ALTER TABLE ADD COLUMN` のみの
+  非破壊的Migrationであり、既存行の `serviceName`/`price`/`frequency`/`memo` 等が
+  そのまま保持され、新規カラム `customIntervalValue`/`customIntervalUnit` はNULLで
+  初期化されることを確認。Migration適用後に新規でCUSTOM行を挿入できることも確認
 
 ## Compose UIテスト（Phase 4で追加、Robolectric上で実機/エミュレータ不要）
 

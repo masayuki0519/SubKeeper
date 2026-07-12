@@ -7,6 +7,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
+import com.subkeeper.app.data.model.CustomIntervalUnit
 import com.subkeeper.app.data.model.DEFAULT_REMINDER_OFFSETS
 import com.subkeeper.app.data.model.ReminderOffset
 import com.subkeeper.app.data.model.RenewalFrequency
@@ -143,5 +144,77 @@ class WorkManagerNotificationSchedulerTest {
         scheduler.cancelReminders(subscription.id)
 
         assertEquals(0, enqueuedCount(subscription.id))
+    }
+
+    // --- カスタム周期での通知設定 ---
+
+    @Test
+    fun `カスタム周期のサブスクリプションでも選択したリマインドが設定される`() {
+        val subscription = Subscription(
+            id = 2,
+            serviceName = "カスタムサービス",
+            price = 500,
+            contractStartDate = LocalDate.now(),
+            nextRenewalDate = LocalDate.now().plusDays(14),
+            frequency = RenewalFrequency.CUSTOM,
+            customIntervalValue = 14,
+            customIntervalUnit = CustomIntervalUnit.DAY,
+            memo = "",
+            reminderOffsets = setOf(
+                ReminderOffset.ONE_WEEK_BEFORE,
+                ReminderOffset.THREE_DAYS_BEFORE,
+                ReminderOffset.ONE_DAY_BEFORE,
+            ),
+        )
+
+        scheduler.scheduleReminders(subscription)
+
+        assertEquals(3, enqueuedCount(subscription.id))
+    }
+
+    @Test
+    fun `2日ごとの短周期カスタムでは過去になる1週間前3日前通知はスキップされ前日のみ設定される`() {
+        val subscription = Subscription(
+            id = 3,
+            serviceName = "短周期サービス",
+            price = 500,
+            contractStartDate = LocalDate.now(),
+            nextRenewalDate = LocalDate.now().plusDays(2),
+            frequency = RenewalFrequency.CUSTOM,
+            customIntervalValue = 2,
+            customIntervalUnit = CustomIntervalUnit.DAY,
+            memo = "",
+            reminderOffsets = setOf(
+                ReminderOffset.ONE_WEEK_BEFORE,
+                ReminderOffset.THREE_DAYS_BEFORE,
+                ReminderOffset.ONE_DAY_BEFORE,
+            ),
+        )
+
+        scheduler.scheduleReminders(subscription)
+
+        assertEquals(1, enqueuedCount(subscription.id))
+    }
+
+    @Test
+    fun `カスタム周期でも再スケジュールで重複通知が発生しない`() {
+        val subscription = Subscription(
+            id = 4,
+            serviceName = "カスタムサービス",
+            price = 500,
+            contractStartDate = LocalDate.now(),
+            nextRenewalDate = LocalDate.now().plusDays(14),
+            frequency = RenewalFrequency.CUSTOM,
+            customIntervalValue = 14,
+            customIntervalUnit = CustomIntervalUnit.DAY,
+            memo = "",
+            reminderOffsets = setOf(ReminderOffset.ONE_DAY_BEFORE),
+        )
+
+        scheduler.scheduleReminders(subscription)
+        scheduler.scheduleReminders(subscription)
+        scheduler.scheduleReminders(subscription)
+
+        assertEquals(1, enqueuedCount(subscription.id))
     }
 }

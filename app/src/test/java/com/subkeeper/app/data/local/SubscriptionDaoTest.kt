@@ -2,6 +2,7 @@ package com.subkeeper.app.data.local
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.subkeeper.app.data.model.CustomIntervalUnit
 import com.subkeeper.app.data.model.RenewalFrequency
 import java.time.LocalDate
 import kotlinx.coroutines.flow.first
@@ -83,5 +84,29 @@ class SubscriptionDaoTest {
         dao.deleteById(id)
 
         assertNull(dao.getById(id))
+    }
+
+    @Test
+    fun `カスタム周期の値と単位を保存し取得できる`() = runTest {
+        val id = dao.insert(
+            entity(name = "カスタムサービス", frequency = RenewalFrequency.CUSTOM).copy(
+                customIntervalValue = 14,
+                customIntervalUnit = CustomIntervalUnit.DAY,
+            ),
+        )
+
+        val loaded = dao.getById(id)
+        assertEquals(RenewalFrequency.CUSTOM, loaded?.frequency)
+        assertEquals(14, loaded?.customIntervalValue)
+        assertEquals(CustomIntervalUnit.DAY, loaded?.customIntervalUnit)
+    }
+
+    @Test
+    fun `カスタム周期でない場合はcustomIntervalの列はnullのまま保存される`() = runTest {
+        val id = dao.insert(entity(frequency = RenewalFrequency.MONTHLY))
+
+        val loaded = dao.getById(id)
+        assertNull(loaded?.customIntervalValue)
+        assertNull(loaded?.customIntervalUnit)
     }
 }
