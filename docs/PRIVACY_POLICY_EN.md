@@ -1,11 +1,11 @@
 # Privacy Policy
 
 **App name**: SubKeeper
-**Provider**: [UNCONFIRMED — enter the individual developer's name or business name]
+**Provider**: Novexis (individual developer)
 **Effective date**: July 12, 2026
-**Last updated**: July 12, 2026
+**Last updated**: July 13, 2026
 
-[UNCONFIRMED — provider name] ("we," "us," or "our") operates the Android application
+Novexis ("we," "us," or "our") operates the Android application
 "SubKeeper" (the "App"). This Privacy Policy explains how we handle information in
 connection with the App.
 
@@ -128,9 +128,9 @@ at the top of this page.
 
 If you have questions about this Privacy Policy, please contact:
 
-[UNCONFIRMED — enter a contact email address]
+novexis.dev@gmail.com
 
 ---
 
 Effective date: July 12, 2026
-Last updated: July 12, 2026
+Last updated: July 13, 2026
